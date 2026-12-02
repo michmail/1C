@@ -19,7 +19,7 @@
   --bar:#FFD800;--bar-ink:#26231A;
   --good:#12803F;--good-bg:#DFF3E6;--bad:#C4291D;--bad-bg:#FCE4E0;
   --code-bg:#FBF9EC;--kw:#C01F1F;--cm:#2C8A39;--st:#7A4A00;--nm:#1F4FBF;--dr:#7A2AB5;
-  --f-display:'Inter','Segoe UI',system-ui,sans-serif;
+  --f-display:'Unbounded','Inter',system-ui,sans-serif;
   --f-body:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;
   --f-mono:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;
 }
@@ -243,69 +243,6 @@ body{background-image:radial-gradient(ellipse at 12% 0%,rgba(255,216,0,.12),tran
  .hero,.panel,.unit{border-radius:13px}
 }
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.main.view-enter,.welcome{animation:none!important}*,*:before,*:after{transition:none!important}}
-
-
-/* ===== Рабочий интерфейс в духе 1С:Предприятие ===== */
-:root{--bg:#eef0f2;--surface:#fff;--surface-2:#f5f6f7;--line:#d5d9de;--ink:#252a30;--muted:#69737d;--accent:#ffd600;--accent-ink:#262626;--bar:#ffd600;--bar-ink:#252525;--red:#c9362b;--red-ink:#fff;--good:#21834b;--good-bg:#e2f3e8;--bad:#bd342b;--bad-bg:#fae8e6;color-scheme:light}
-:root[data-theme="dark"]{--bg:#202327;--surface:#2b3036;--surface-2:#343a41;--line:#454d56;--ink:#edf0f2;--muted:#aab3bc;--accent:#ffd600;--accent-ink:#242424;--bar:#343a40;--bar-ink:#f4d94c;--red:#ef665b;--red-ink:#fff;--good:#65cf91;--good-bg:#183b2a;--bad:#ff8177;--bad-bg:#482522;color-scheme:dark}
-@media(prefers-color-scheme:dark){:root:not([data-theme="light"]):not([data-theme="dark"]){--bg:#202327;--surface:#2b3036;--surface-2:#343a41;--line:#454d56;--ink:#edf0f2;--muted:#aab3bc;--accent:#ffd600;--accent-ink:#242424;--bar:#343a40;--bar-ink:#f4d94c;--red:#ef665b;--red-ink:#fff;--good:#65cf91;--good-bg:#183b2a;--bad:#ff8177;--bad-bg:#482522;color-scheme:dark}}
-body{background-image:linear-gradient(180deg,rgba(255,255,255,.32),transparent 260px),radial-gradient(ellipse at 12% 0%,rgba(255,214,0,.10),transparent 42%)}
-.topbar{background:var(--bar);border-bottom:1px solid rgba(0,0,0,.12);box-shadow:0 3px 14px rgba(20,25,30,.12)}
-.topin{max-width:1280px;min-height:60px}
-.brand{letter-spacing:-.03em}.logo{border-radius:5px;box-shadow:0 1px 2px rgba(0,0,0,.18)}
-.nbtn{border-color:rgba(40,40,40,.22);background:rgba(255,255,255,.22);border-radius:7px;min-height:38px}
-.nbtn:hover{background:rgba(255,255,255,.48)}
-.main{max-width:1280px;padding-top:24px}
-.panel,.unit,.weak,.card,.res,.intro,.recap{border-radius:9px;border:1px solid var(--line);box-shadow:0 2px 7px rgba(25,35,45,.045)}
-.panel{padding:18px}.hero{border-radius:9px;border-bottom:4px solid var(--red);box-shadow:0 4px 14px rgba(45,40,20,.08)}
-.row{border-radius:7px;background:var(--surface);border-width:1px;min-height:58px}.row:hover{background:var(--surface-2);transform:translateY(-1px);box-shadow:0 4px 12px rgba(30,40,50,.08)}
-.btn{border-radius:7px}.btn.primary{background:var(--accent);box-shadow:inset 0 -2px 0 rgba(0,0,0,.16)}
-.iconbtn{border-radius:7px}.stat{border:1px solid var(--line);border-radius:7px}
-.welcome{border-radius:9px;box-shadow:0 3px 12px rgba(30,40,50,.05);border-left-width:4px}
-/* Быстрые переходы между экранами — короткое появление с лёгким сдвигом */
-.main.view-enter{animation:workstationEnter .38s cubic-bezier(.22,.72,.24,1) both;transform-origin:50% 12%}
-@keyframes workstationEnter{0%{opacity:0;transform:translate3d(0,15px,0) scale(.992);filter:blur(2px)}65%{filter:blur(0)}100%{opacity:1;transform:translate3d(0,0,0) scale(1)}}
-.main.view-stable{animation:none}
-.main.view-enter>.narrow>*,.main.view-enter>.home>*{animation:panelReveal .34s cubic-bezier(.2,.7,.25,1) both}
-.main.view-enter>.narrow>*:nth-child(2),.main.view-enter>.home>*:nth-child(2){animation-delay:.045s}
-.main.view-enter>.narrow>*:nth-child(3),.main.view-enter>.home>*:nth-child(3){animation-delay:.085s}
-@keyframes panelReveal{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
-.theme-btn{min-width:42px;width:42px;padding:0;display:inline-grid;place-items:center;font-size:17px}
-.theme-btn .theme-symbol{font-size:18px;line-height:1}
-@media(max-width:640px){.topin{min-height:54px}.main{padding-top:15px}.nbtn{max-width:none}.theme-btn{min-width:36px;width:36px;padding:0}.panel{padding:15px}}
-@media(prefers-reduced-motion:reduce){.main.view-enter,.main.view-enter>*,.welcome{animation:none!important}}
-
-
-/* ===== Практический симулятор 1С: конфигуратор + режим предприятия ===== */
-.sim-shell{display:grid;grid-template-columns:220px minmax(0,1fr);gap:12px;align-items:start}
-.sim-window{overflow:hidden;border:1px solid var(--line);border-radius:9px;background:var(--surface);box-shadow:0 8px 26px rgba(20,30,40,.09)}
-.sim-titlebar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 12px;background:#3d4852;color:#fff;font-size:13px}
-.sim-toolbar{display:flex;gap:6px;flex-wrap:wrap;padding:8px;background:var(--surface-2);border-bottom:1px solid var(--line)}
-.sim-tool{padding:7px 10px;border:1px solid var(--line);border-radius:5px;background:var(--surface);font-size:12px}
-.sim-tree{padding:12px;background:var(--surface-2);border:1px solid var(--line);border-radius:7px;min-height:320px;font-size:13px}
-.sim-tree b{display:block;margin:7px 0;color:var(--muted)}
-.sim-tree .tree-item{padding:5px 7px;border-radius:4px}
-.sim-tree .tree-item.active{background:var(--accent);color:#242424}
-.sim-work{min-width:0}
-.sim-tabs{display:flex;gap:4px;overflow:auto;padding:7px;background:var(--surface-2);border-bottom:1px solid var(--line)}
-.sim-tab{white-space:nowrap;border:1px solid var(--line);border-bottom:0;border-radius:5px 5px 0 0;padding:7px 10px;background:var(--surface);font-size:12px}
-.sim-content{padding:14px;min-height:280px}
-.sim-field{display:flex;flex-direction:column;gap:5px;margin:9px 0;font-size:13px}
-.sim-field input,.sim-field select,.sim-field textarea,.sim-code{width:100%;min-width:0;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);padding:10px;font:inherit}
-.sim-code{font-family:var(--f-mono);font-size:12px;line-height:1.55;min-height:190px;resize:vertical;tab-size:4}
-.sim-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
-.sim-action{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px;border:1px solid var(--line);border-radius:7px;margin:7px 0;background:var(--surface)}
-.sim-status{padding:10px;border-radius:7px;background:var(--surface-2);font-size:13px}
-.sim-status.good{background:var(--good-bg);color:var(--good)}.sim-status.bad{background:var(--bad-bg);color:var(--bad)}
-.sim-shot{border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--surface);box-shadow:0 4px 16px rgba(20,30,40,.07)}
-.sim-shotbar{padding:8px 11px;background:#3d4852;color:#fff;font-size:12px;display:flex;justify-content:space-between}
-.sim-shotbody{padding:14px;background:linear-gradient(135deg,var(--surface),var(--surface-2));min-height:130px}
-.sim-shotrow{height:11px;border-radius:3px;background:var(--line);margin:9px 0;max-width:85%}.sim-shotrow.short{max-width:42%}.sim-shotrow.yellow{height:25px;max-width:100%;background:#ffd600;border-radius:4px}
-.sim-shotlabel{display:inline-block;padding:5px 8px;background:var(--accent);color:#252525;border-radius:4px;font-size:11px;font-weight:700;margin:3px}
-.sim-error{border-left:4px solid var(--bad);padding:10px;background:var(--bad-bg);border-radius:6px;margin:8px 0;font-size:13px}
-.sim-success{border-left:4px solid var(--good);padding:10px;background:var(--good-bg);border-radius:6px;margin:8px 0;font-size:13px}
-.sim-attempts{display:flex;gap:6px;align-items:center}.sim-attempts i{width:10px;height:10px;border-radius:50%;background:var(--bad)}.sim-attempts i.used{background:var(--line)}
-@media(max-width:760px){.sim-shell{grid-template-columns:1fr}.sim-tree{min-height:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px}.sim-tree b{grid-column:1/-1}.sim-content{padding:11px;min-height:0}.sim-grid{grid-template-columns:1fr}.sim-code{min-height:220px}.sim-titlebar{font-size:12px}}
 
 </style>
 
@@ -949,17 +886,6 @@ const CAPS={
 };
 const SAVE_HINT=`Как сохранить результат в файл: в Конфигураторе открой меню «Конфигурация» и выбери «Сохранить конфигурацию в файл». Получится файл с расширением .cf. Его и прикрепи. Подойдёт и другой файл 1С (.epf, .dt) или архив со скриншотами.`;
 
-/* Критерии учебного симулятора. Это проверка действий внутри тренажёра, не компиляция настоящей платформой 1С. */
-const SIM_SCENARIOS={
- u0:{guide:'0.2',objects:[['Подсистема','Учёт',''],['Справочник','Товары','Цена'],['Справочник','Контрагенты','Телефон'],['Документ','Поступление','Товары']],code:[],records:true},
- u1:{guide:'1.2',objects:[['Обработка','Тренажёр']],code:['45.5','3','Формат','Если','Для','СтрДлина']},
- u2:{guide:'2.1',objects:[['Обработка','Тренажёр']],code:['Функция','СуммаПоМассиву','Новый Массив','Новый Соответствие','ТаблицаЗначений','Свернуть','Знач']},
- u3:{guide:'3.1',objects:[['Справочник','Товары'],['Обработка','Тренажёр']],code:['НачатьТранзакцию','ЗафиксироватьТранзакцию','ОтменитьТранзакцию','Попытка','Исключение','Новый Запрос','УстановитьПараметр','НайтиПоКоду']},
- u4:{guide:'4.1',objects:[['Регистр накопления','ОстаткиТоваров','Номенклатура;Количество'],['Документ','Поступление','Товары'],['Документ','Списание','Товары']],code:['ОбработкаПроведения','ВидДвижения.Приход','ВидДвижения.Расход','Отказ','ОстаткиТоваров.Остатки']},
- final:{guide:'4.1',objects:[['Справочник','Номенклатура','Цена'],['Справочник','Склады',''],['Справочник','Контрагенты',''],['Документ','Поступление','Товары'],['Документ','Списание','Товары'],['Регистр накопления','ОстаткиТоваров','Номенклатура;Склад;Количество']],code:['ОбработкаПроведения','ВидДвижения.Приход','ВидДвижения.Расход','Попытка','НачатьТранзакцию','Новый Запрос','УстановитьПараметр','ОстаткиТоваров.Остатки']}
-};
-
-
 /* ================= Подсветка, иконки, проверка ввода ================= */
 const DAILY=10,LIVES=3;
 const KW=new Set('если тогда иначе иначеесли конецесли для каждого из по цикл конеццикла пока процедура конецпроцедуры функция конецфункции возврат перем новый истина ложь неопределено и или не прервать продолжить попытка исключение конецпопытки знач экспорт выбрать где как соединение левое внутреннее упорядочить сгруппировать первые поместить'.split(' '));
@@ -1056,14 +982,6 @@ function hashPw(pw,salt){
   return Promise.resolve('x'+h);
 }
 
-/* ================= Тема оформления ================= */
-var THEME_KEY='k1c.theme';
-function getTheme(){var t=lsGet(THEME_KEY);return (t==='light'||t==='dark')?t:'system'}
-function themeLabel(){var t=getTheme();return t==='system'?'Как на устройстве':(t==='dark'?'Тёмная':'Светлая')}
-function themeSymbol(){var t=getTheme();return t==='system'?'◐':(t==='dark'?'☾':'☀')}
-function applyTheme(){var t=getTheme(),root=document.documentElement;if(t==='system')root.removeAttribute('data-theme');else root.setAttribute('data-theme',t);var meta=document.querySelector('meta[name="theme-color"]');if(meta)meta.setAttribute('content',t==='dark'?'#343a40':'#ffd600')}
-function cycleTheme(){var t=getTheme();lsSet(THEME_KEY,t==='system'?'light':(t==='light'?'dark':'system'));applyTheme();render(true)}
-
 /* ================= Состояние интерфейса ================= */
 var V='auth',G=null;
 var AUTH={mode:'in',err:'',ok:''};
@@ -1113,11 +1031,9 @@ function termsHtml(c){
 function notesHtml(cur){return(cur&&cur.notes&&cur.notes.length)?cur.notes.map(function(n){return '<p>'+esc(n)+'</p>'}).join(''):''}
 function topbar(){
   var h='<div class="topbar"><div class="topin"><button class="brand" data-act="home" aria-label="На главную"><span class="logo">1С</span><span>Квест</span></button>';
-  h+='<nav class="nav"><button class="nbtn theme-btn" data-act="theme-cycle" title="Сменить тему: '+esc(themeLabel())+'" aria-label="Сменить тему"><span class="theme-symbol">'+themeSymbol()+'</span></button>';
   if(ME){
-    h+='<button class="nbtn" data-act="gloss">Словарь</button>'+(isAdmin()?'<button class="nbtn" data-act="admin">Админ</button>':'')+'<button class="nbtn" data-act="profile" title="Настройки профиля">'+esc(USERS[ME]?USERS[ME].name:ME)+'</button>';
+    h+='<nav class="nav"><button class="nbtn" data-act="gloss">Словарь</button>'+(isAdmin()?'<button class="nbtn" data-act="admin">Админ</button>':'')+'<button class="nbtn" data-act="profile" title="Настройки профиля">'+esc(USERS[ME]?USERS[ME].name:ME)+'</button></nav>';
   }
-  h+='</nav>';
   return h+'</div></div>';
 }
 function widget(ex,cur,done){
@@ -1278,56 +1194,24 @@ function tresView(){
   return h+'</section></div>';
 }
 function capView(){
-  var id=G.cid,C=CAPS[id],cp=S.cap[id]||{},sc=SIM_SCENARIOS[id]||SIM_SCENARIOS.final;
-  var guide=PRACTICE[sc.guide]||PRACTICE['0.2'];
-  var h='<div class="narrow"><div class="qtop"><button class="iconbtn" data-act="home" aria-label="К карте">'+ic('x')+'</button><span class="lab">Практическая работа · '+(id==='final'?'итоговая':'модуль')+'</span></div>'+
-    '<section class="card"><span class="lab">Этап 1 · демонстрация</span><h1>'+esc(C.title)+'</h1><p>Сначала пройди короткий разбор экранов. Это учебные иллюстрации интерфейса 1С: они показывают расположение элементов и последовательность действий.</p>'+
-    '<div class="sim-shot"><div class="sim-shotbar"><span>1С:Предприятие · Конфигуратор</span><span>Учебный пример</span></div><div class="sim-shotbody"><div class="sim-shotlabel">Конфигурация</div><div class="sim-shotrow yellow"></div><div class="sim-shotrow short"></div><div class="sim-shotrow"></div><div class="sim-shotlabel">Справочники</div><div class="sim-shotrow short"></div><div class="sim-shotlabel">Документы</div></div></div>'+
-    '<div class="stats"><div class="stat"><b>'+(guide.steps||[]).length+'</b><span>шагов разбора</span></div><div class="stat"><b>3</b><span>попытки симулятора</span></div></div>'+
-    '<h3>Подготовка по шагам</h3><div class="small">'+esc(guide.goal||'Посмотри, как выполняется работа в конфигураторе.')+'</div>'+
-    (guide.steps||[]).map(function(st,i){return '<div class="sim-action"><div style="flex:1;min-width:0"><b>'+(i+1)+'. '+esc(st.shot||'Шаг '+(i+1))+'</b><div class="sim-shot" style="margin:8px 0"><div class="sim-shotbar"><span>Конфигуратор · '+(i+1)+'/'+guide.steps.length+'</span><span>● ● ●</span></div><div class="sim-shotbody"><div class="sim-shotlabel">'+esc(st.shot||'Рабочее окно')+'</div><div class="sim-shotrow yellow"></div><div class="sim-shotrow short"></div><div class="sim-shotrow"></div><div class="sim-shotlabel">'+(st.code?'Модуль программного кода':'Свойства объекта')+'</div></div></div><p class="small">'+esc(st.t)+'</p>'+(st.code?'<pre class="code">'+hl(st.code)+'</pre>':'')+'</div><span class="pill">'+(i+1)+'/'+guide.steps.length+'</span></div>'}).join('')+
-    '<div class="callout"><b>Что будет проверяться:</b> структура объектов, свойства, записи и ключевые фрагменты кода. Внутренний тренажёр проверяет учебную модель; он не запускает настоящий движок 1С и не компилирует конфигурацию.</div>'+
-    '<button class="btn primary big" data-act="sim-start">Открыть симулятор 1С</button><button class="btn ghost big" data-act="home">Вернуться к карте</button></section></div>';
+  var id=G.cid,C=CAPS[id],cp=S.cap[id],ok=cp&&cp.status==='passed',f=id==='final';
+  var h='<div class="narrow"><div class="qtop"><button class="iconbtn" data-act="home" aria-label="К карте">'+ic('x')+'</button><span class="lab">'+(f?'Итоговая практическая работа':'Практическая работа модуля')+'</span></div>'+
+    '<section class="card"><h1>'+esc(C.title)+'</h1><p>Собери всё, что ты прошёл, в одну задачу. Подсказок здесь нет: ты уже умеешь это делать.</p><span class="lab">Что нужно сделать</span><ul class="reqs">'+C.tasks.map(function(t){return '<li>'+esc(t)+'</li>'}).join('')+'</ul>'+
+    '<div class="callout">'+esc(SAVE_HINT)+'</div>'+
+    '<div class="callout"><b>Тестовый режим проверки.</b> Сейчас засчитывается любой прикреплённый файл. Позже здесь появится автоматическая проверка файла 1С. Файл пока никуда не отправляется, сохраняется только его название.</div>'+
+    (ok?'<p class="okmsg">Работа принята'+(cp.file?': '+esc(cp.file.name):(cp.by==='admin'?' администратором':''))+'.</p>':'')+
+    (cp&&cp.status==='skipped'?'<p class="err">Работа пропущена. Следующий модуль откроется после того, как ты сдашь её.</p>':'')+
+    '<div class="filebox"><label for="capfile" class="lab">Файл с результатом</label><input id="capfile" type="file"><span id="capname" class="small">'+(G.file?esc(G.file.name):'Файл не выбран')+'</span></div>'+
+    '<button id="capsend" class="btn primary big" data-act="cap-send"'+(G.file?'':' disabled')+'>'+(ok?'Отправить другой файл':'Отправить на проверку')+'</button>'+
+    (ok?'':'<button class="btn ghost big" data-act="cap-skip">Пропустить (следующий модуль останется закрытым)</button>')+
+    (isAdmin()&&!ok?'<button class="btn red big" data-act="cap-admin">Админ: засчитать без файла и идти дальше</button>':'')+
+    '</section></div>';
   return h;
 }
-function simView(){
-  var id=G.cid,sc=SIM_SCENARIOS[id]||SIM_SCENARIOS.final,sim=G.sim||(G.sim={objects:[],code:'',goods:[],active:'objects',error:null});
-  var objHtml=sim.objects.length?sim.objects.map(function(o){return '<div class="sim-action"><span><b>'+esc(o.type)+': '+esc(o.name)+'</b><br><span class="small">'+esc(o.props||'Без дополнительных свойств')+'</span></span><span class="pill ok">Создано</span></div>'}).join(''):'<p class="small">Объекты конфигурации пока не созданы. Добавь их по заданию.</p>';
-  var content='';
-  if(sim.active==='objects'){
-    content='<h3>Дерево конфигурации</h3><p class="small">Создавай объекты, как в Конфигураторе 1С.</p><div class="sim-grid"><label class="sim-field">Тип объекта<select id="sim-type"><option>Подсистема</option><option>Справочник</option><option>Документ</option><option>Обработка</option><option>Регистр накопления</option></select></label><label class="sim-field">Имя объекта<input id="sim-name" placeholder="Например, Товары"></label></div><label class="sim-field">Свойства / реквизиты<input id="sim-props" placeholder="Например: Цена — Число(10,2)"></label><button class="btn primary" data-act="sim-add-object">Добавить объект</button><h3 style="margin-top:16px">Созданные объекты</h3>'+objHtml;
-  }else if(sim.active==='code'){
-    content='<h3>Модуль объекта / формы</h3><p class="small">Введи код решения. Проверка ищет обязательные конструкции и частые синтаксические ошибки.</p><textarea id="sim-code" class="sim-code" spellcheck="false" placeholder="// Введи код 1С здесь">'+esc(sim.code||'')+'</textarea><button class="btn primary" data-act="sim-save-code">Сохранить код</button>';
-  }else if(sim.active==='data'){
-    content='<h3>Режим 1С:Предприятие · Данные</h3><p class="small">Добавь тестовые товары и проверь, что данные базы не пустые.</p><div class="sim-grid"><label class="sim-field">Наименование<input id="sim-good-name" placeholder="Хлеб"></label><label class="sim-field">Цена<input id="sim-good-price" type="number" step="0.01" placeholder="45"></label></div><button class="btn primary" data-act="sim-add-good">Записать элемент</button>'+(sim.goods.length?'<h3 style="margin-top:14px">Справочник «Товары»</h3>'+sim.goods.map(function(g){return '<div class="sim-action"><b>'+esc(g.name)+'</b><span>'+esc(String(g.price))+' ₽</span></div>'}).join(''):'<p class="small">Пока нет записей.</p>');
-  }else{
-    content='<h3>Проверка конфигурации</h3><p class="small">Симулятор сверит созданные объекты и код с критериями практической работы.</p><button class="btn primary big" data-act="sim-check">Проверить выполненную работу</button>'+(sim.error?'<div class="sim-error"><b>'+esc(sim.error.code)+'</b><br>'+esc(sim.error.message)+'</div>':'');
-  }
-  return '<div class="narrow"><div class="qtop"><button class="iconbtn" data-act="home" aria-label="Выйти">'+ic('x')+'</button><span class="lab">1С:Предприятие · Учебная база</span><span class="sim-attempts" title="Осталось попыток">'+[0,1,2].map(function(i){return '<i class="'+(i<(cpTries(id))?'used':'')+'"></i>'}).join('')+'</span></div><div class="sim-window"><div class="sim-titlebar"><b>1С:Предприятие — Конфигуратор</b><span>Учебный режим</span></div><div class="sim-toolbar"><span class="sim-tool">Файл</span><span class="sim-tool">Правка</span><span class="sim-tool">Конфигурация</span><span class="sim-tool">Отладка</span><span class="sim-tool">Справка</span></div><div class="sim-shell"><aside class="sim-tree"><b>КОНФИГУРАЦИЯ</b><div class="tree-item active">▾ Общие</div><div class="tree-item">　Подсистемы</div><div class="tree-item">▾ Справочники</div><div class="tree-item">　Товары</div><div class="tree-item">▾ Документы</div><div class="tree-item">　Поступление</div><div class="tree-item">▾ Регистры</div><div class="tree-item">　Накопления</div><div class="tree-item">▾ Обработки</div></aside><section class="sim-work"><div class="sim-tabs"><button class="sim-tab" data-act="sim-tab" data-id="objects">Объекты</button><button class="sim-tab" data-act="sim-tab" data-id="code">Модуль</button><button class="sim-tab" data-act="sim-tab" data-id="data">Предприятие</button><button class="sim-tab" data-act="sim-tab" data-id="check">Проверка</button></div><div class="sim-content">'+content+'</div></section></div></div><section class="panel"><div class="lab">Задание</div><h2>'+esc(CAPS[id].title)+'</h2><ol class="reqs">'+CAPS[id].tasks.map(function(t){return '<li>'+esc(t)+'</li>'}).join('')+'</ol><p class="small">Попытка '+Math.min(3,cpTries(id)+1)+' из 3. После трёх неудачных проверок вернём тебя к повторению материала.</p></section></div>';
-}
-function cpTries(id){var c=S.cap[id];return c&&c.tries||0}
-function simCheck(){
-  var id=G.cid,sc=SIM_SCENARIOS[id]||SIM_SCENARIOS.final,sim=G.sim,errors=[];
-  if(cpTries(id)>=3){var ix=id==='final'?0:Math.max(0,parseInt(id.slice(1),10));var ls=UNITS[ix]&&UNITS[ix].lessons[0];if(ls)startLesson(ls.id);else{V='home';render()}return;}
-  sc.objects.forEach(function(req){var found=sim.objects.find(function(o){return o.type===req[0]&&o.name.toLowerCase()===req[1].toLowerCase()});if(!found)errors.push({code:'CFG-OBJ-001',message:'Не найден объект «'+req[1]+'» типа «'+req[0]+'». Создай его в разделе «Объекты».'});else if(req[2]&&req[2].split(';').some(function(part){return found.props.toLowerCase().indexOf(part.toLowerCase())<0}))errors.push({code:'CFG-PROP-002',message:'У объекта «'+req[1]+'» не заполнены обязательные свойства: '+req[2]+'. Укажи их в поле «Свойства / реквизиты».'})});
-  if(sc.code.length){var code=sim.code||'';sc.code.forEach(function(token){if(code.toLowerCase().indexOf(token.toLowerCase())<0)errors.push({code:'CODE-REQ-002',message:'В модуле отсутствует обязательная конструкция: '+token+'. Проверь код и добавь её.'})});
-    var opens=(code.match(/\(/g)||[]).length,closes=(code.match(/\)/g)||[]).length;if(opens!==closes)errors.push({code:'CODE-SYN-003',message:'Не совпадает количество открывающих и закрывающих скобок. Проверь выражения и вызовы методов.'});
-    if(/Если\b/i.test(code)&&!/КонецЕсли/i.test(code))errors.push({code:'CODE-SYN-004',message:'Для блока Если не найдено КонецЕсли. Закрой условную конструкцию.'});
-    if(/Процедура\b/i.test(code)&&!/КонецПроцедуры/i.test(code))errors.push({code:'CODE-SYN-005',message:'Для процедуры не найдено КонецПроцедуры.'});
-    if(/Функция\b/i.test(code)&&!/КонецФункции/i.test(code))errors.push({code:'CODE-SYN-006',message:'Для функции не найдено КонецФункции.'});
-  }
-  if(sc.records&&sim.goods.length<2)errors.push({code:'DB-DATA-001',message:'В справочнике «Товары» должно быть минимум две записи с наименованием и ценой.'});
-  var rec=S.cap[id]||{tries:0};rec.tries=(rec.tries||0)+1;rec.lastErrors=errors;S.cap[id]=rec;save();
-  if(!errors.length){capAccept('sim');return}
-  sim.error=errors[0];sim.allErrors=errors;logEv('практика '+id+': проверка не пройдена, ошибок '+errors.length);
-  if(rec.tries>=3){S.review[sc.guide]=true;save();G.sim=null;UI.msg='Три попытки использованы. Вернись к материалу и повтори разбор.';logEv('практика '+id+': возврат к изучению после 3 попыток');var uIndex=id==='final'?0:Math.max(0,parseInt(id.slice(1),10));var lesson=UNITS[uIndex]&&UNITS[uIndex].lessons[0];if(lesson){startLesson(lesson.id)}else{V='home';render()}return}
-  V='simresult';render();
-}
-function simResultView(){var errs=G.sim&&G.sim.allErrors||[],used=cpTries(G.cid);return '<div class="narrow"><section class="res"><span class="lab">Результат проверки</span><h1>Найдены ошибки</h1><p>Попытка '+used+' из 3. Исправь замечания и повтори проверку.</p><div class="stats"><div class="stat"><b>'+errs.length+'</b><span>замечаний</span></div><div class="stat"><b>'+(3-used)+'</b><span>попыток осталось</span></div></div>'+errs.map(function(e){return '<div class="sim-error"><b>'+esc(e.code)+'</b><p>'+esc(e.message)+'</p></div>'}).join('')+'<button class="btn primary big" data-act="sim-return">Вернуться в симулятор</button><button class="btn ghost big" data-act="home">К карте</button></section></div>'}
 function capDoneView(){
   var R=G.capRes;
   if(R.kind==='skip')return '<div class="narrow"><section class="res"><span class="lab">Практическая работа</span><h1>Пропущено</h1><p>Следующий модуль закрыт, пока ты не сдашь практическую работу. Вернуться к ней можно в любой момент.</p><button class="btn primary big" data-act="open-cap" data-id="'+R.id+'">Вернуться к работе</button><button class="btn ghost big" data-act="home">К карте</button></section></div>';
-  return '<div class="narrow"><section class="res"><span class="lab">Практическая работа</span><h1>Принято</h1><p>'+(R.by==='admin'?'Работа засчитана администратором.':R.by==='sim'?'Симулятор проверил структуру базы и код. Практическая работа зачтена.':'Файл «'+esc(R.name)+'» принят (тестовый режим).')+'</p>'+(R.rank?'<div class="rankup">Новый уровень: '+esc(R.rank)+'</div>':'')+
+  return '<div class="narrow"><section class="res"><span class="lab">Практическая работа</span><h1>Принято</h1><p>'+(R.by==='admin'?'Работа засчитана администратором.':'Файл «'+esc(R.name)+'» принят (тестовый режим).')+'</p>'+(R.rank?'<div class="rankup">Новый уровень: '+esc(R.rank)+'</div>':'')+
     '<button class="btn primary big" data-act="home">К карте</button></section></div>';
 }
 function glossView(){
@@ -1390,14 +1274,12 @@ function render(keep){
   else if(V==='tintro')v=testIntroView();
   else if(V==='tres')v=tresView();
   else if(V==='cap')v=capView();
-  else if(V==='sim')v=simView();
-  else if(V==='simresult')v=simResultView();
   else if(V==='capdone')v=capDoneView();
   else if(V==='gloss')v=glossView();
   else if(V==='profile')v=profileView();
   else if(V==='admin')v=adminView();
   else v=homeView();
-  app.innerHTML=topbar()+'<main class="main '+(keep?'view-stable':'view-enter')+'">'+v+'</main>'; 
+  app.innerHTML=topbar()+'<main class="main view-enter">'+v+'</main>';
   if(!keep&&window.scrollTo)window.scrollTo(0,0);
   if(V==='ex'&&G&&G.mode==='lesson'&&G.cur&&G.cur.status==='ask'&&G.queue[G.qi].ex.k==='f'&&!keep){var i=document.getElementById('ans');if(i&&i.focus)i.focus()}
 }
@@ -1525,7 +1407,7 @@ function openCap(id){
 }
 function capAccept(by){
   var id=G.cid,before=rankIdx(),first=!capOk(id);
-  var oldCap=S.cap[id]||{};S.cap[id]=Object.assign({},oldCap,{status:'passed',file:by==='user'?G.file:null,by:by,at:Date.now()});
+  S.cap[id]={status:'passed',file:by==='user'?G.file:null,by:by,at:Date.now()};
   if(first)S.xp+=30;
   markActivity();save();logEv('практическая работа '+id+' принята ('+by+')'+(G.file?': '+G.file.name:''));
   var after=rankIdx();
@@ -1548,7 +1430,6 @@ var app=document.getElementById('app');
 app.addEventListener('input',function(e){
   var t=e.target;
   if(t&&t.id==='ans'&&G&&G.cur)G.cur.text=t.value;
-  if(t&&t.id==='sim-code'&&G&&G.sim)G.sim.code=t.value;
 });
 app.addEventListener('keydown',function(e){
   if(e.key==='Enter'&&e.target&&e.target.id==='ans')doCheck();
@@ -1576,8 +1457,7 @@ app.addEventListener('click',function(e){
   var b=e.target.closest('[data-act]');
   if(!b||b.disabled)return;
   var a=b.getAttribute('data-act'),id=b.getAttribute('data-id');
-  if(a==='theme-cycle'){cycleTheme()}
-  else if(a==='auth-mode'){AUTH.mode=id;AUTH.err='';AUTH.ok='';render()}
+  if(a==='auth-mode'){AUTH.mode=id;AUTH.err='';AUTH.ok='';render()}
   else if(a==='auth-submit'){/* отправка идёт через submit формы */}
   else if(a==='logout')logout();
   else if(a==='home'){V='home';G=null;UI.confirm='';UI.msg='';render()}
@@ -1605,13 +1485,6 @@ app.addEventListener('click',function(e){
   else if(a==='begin-test'){G.cur=newCur(G.queue[0].ex);V='ex';render()}
   else if(a==='retake')startTest(G.kind==='final'?'final':G.unit.id);
   else if(a==='open-cap')openCap(id);
-  else if(a==='sim-start'){G.sim={objects:[],code:'',goods:[],active:'objects',error:null};V='sim';render()}
-  else if(a==='sim-tab'){if(G&&G.sim){G.sim.active=id;V='sim';render(true)}}
-  else if(a==='sim-add-object'){if(G&&G.sim){var typ=document.getElementById('sim-type'),nam=document.getElementById('sim-name'),pr=document.getElementById('sim-props'),type=typ?typ.value:'',name=nam?nam.value.trim():'';if(!name){G.sim.error={code:'CFG-INPUT-001',message:'Укажи имя объекта перед добавлением.'}}else if(G.sim.objects.some(function(o){return o.type===type&&o.name.toLowerCase()===name.toLowerCase()})){G.sim.error={code:'CFG-OBJ-002',message:'Объект с таким типом и именем уже существует.'}}else{G.sim.objects.push({type:type,name:name,props:pr?pr.value.trim():''});G.sim.error=null}render(true)}}
-  else if(a==='sim-save-code'){if(G&&G.sim){var ce=document.getElementById('sim-code');G.sim.code=ce?ce.value:'';G.sim.active='code';G.sim.error=null;UI.msg='Код сохранён в учебной базе.';render(true)}}
-  else if(a==='sim-add-good'){if(G&&G.sim){var gn=document.getElementById('sim-good-name'),gp=document.getElementById('sim-good-price'),gname=gn?gn.value.trim():'',gprice=gp?Number(gp.value):NaN;if(!gname||!Number.isFinite(gprice)||gprice<0){G.sim.error={code:'DB-FIELD-001',message:'Заполни наименование и корректную цену. Цена не может быть отрицательной.'}}else{G.sim.goods.push({name:gname,price:gprice});G.sim.error=null}render(true)}}
-  else if(a==='sim-check')simCheck();
-  else if(a==='sim-return'){V='sim';if(G&&G.sim){G.sim.active='check';G.sim.error=null}render()}
   else if(a==='cap-send'){if(G.file){G.wasPassed=capOk(G.cid);capAccept('user')}}
   else if(a==='cap-skip'){if(!capOk(G.cid)){S.cap[G.cid]={status:'skipped',at:Date.now()};save();logEv('практическая работа '+G.cid+' пропущена');G.capRes={kind:'skip',id:G.cid};V='capdone';render()}}
   else if(a==='cap-admin'){if(isAdmin()){G.wasPassed=false;capAccept('admin')}}
@@ -1644,7 +1517,6 @@ app.addEventListener('click',function(e){
 
 /* ================= Запуск ================= */
 (function boot(){
-  applyTheme();
   // Temporary single-admin mode: no registration or sign-in screen.
   if(!USERS.admin){USERS.admin={name:lsGet('k1c.adminName')||'Администратор',role:'admin',created:Date.now()};saveUsers()}
   else{USERS.admin.role='admin';if(!USERS.admin.name)USERS.admin.name='Администратор';saveUsers()}

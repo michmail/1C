@@ -19,7 +19,7 @@
   --bar:#FFD800;--bar-ink:#26231A;
   --good:#12803F;--good-bg:#DFF3E6;--bad:#C4291D;--bad-bg:#FCE4E0;
   --code-bg:#FBF9EC;--kw:#C01F1F;--cm:#2C8A39;--st:#7A4A00;--nm:#1F4FBF;--dr:#7A2AB5;
-  --f-display:'Inter','Segoe UI',system-ui,sans-serif;
+  --f-display:'Unbounded','Inter',system-ui,sans-serif;
   --f-body:'Inter',system-ui,-apple-system,'Segoe UI',sans-serif;
   --f-mono:'JetBrains Mono',ui-monospace,Menlo,Consolas,monospace;
 }
@@ -243,37 +243,6 @@ body{background-image:radial-gradient(ellipse at 12% 0%,rgba(255,216,0,.12),tran
  .hero,.panel,.unit{border-radius:13px}
 }
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.main.view-enter,.welcome{animation:none!important}*,*:before,*:after{transition:none!important}}
-
-
-/* ===== Рабочий интерфейс в духе 1С:Предприятие ===== */
-:root{--bg:#eef0f2;--surface:#fff;--surface-2:#f5f6f7;--line:#d5d9de;--ink:#252a30;--muted:#69737d;--accent:#ffd600;--accent-ink:#262626;--bar:#ffd600;--bar-ink:#252525;--red:#c9362b;--red-ink:#fff;--good:#21834b;--good-bg:#e2f3e8;--bad:#bd342b;--bad-bg:#fae8e6;color-scheme:light}
-:root[data-theme="dark"]{--bg:#202327;--surface:#2b3036;--surface-2:#343a41;--line:#454d56;--ink:#edf0f2;--muted:#aab3bc;--accent:#ffd600;--accent-ink:#242424;--bar:#343a40;--bar-ink:#f4d94c;--red:#ef665b;--red-ink:#fff;--good:#65cf91;--good-bg:#183b2a;--bad:#ff8177;--bad-bg:#482522;color-scheme:dark}
-@media(prefers-color-scheme:dark){:root:not([data-theme="light"]):not([data-theme="dark"]){--bg:#202327;--surface:#2b3036;--surface-2:#343a41;--line:#454d56;--ink:#edf0f2;--muted:#aab3bc;--accent:#ffd600;--accent-ink:#242424;--bar:#343a40;--bar-ink:#f4d94c;--red:#ef665b;--red-ink:#fff;--good:#65cf91;--good-bg:#183b2a;--bad:#ff8177;--bad-bg:#482522;color-scheme:dark}}
-body{background-image:linear-gradient(180deg,rgba(255,255,255,.32),transparent 260px),radial-gradient(ellipse at 12% 0%,rgba(255,214,0,.10),transparent 42%)}
-.topbar{background:var(--bar);border-bottom:1px solid rgba(0,0,0,.12);box-shadow:0 3px 14px rgba(20,25,30,.12)}
-.topin{max-width:1280px;min-height:60px}
-.brand{letter-spacing:-.03em}.logo{border-radius:5px;box-shadow:0 1px 2px rgba(0,0,0,.18)}
-.nbtn{border-color:rgba(40,40,40,.22);background:rgba(255,255,255,.22);border-radius:7px;min-height:38px}
-.nbtn:hover{background:rgba(255,255,255,.48)}
-.main{max-width:1280px;padding-top:24px}
-.panel,.unit,.weak,.card,.res,.intro,.recap{border-radius:9px;border:1px solid var(--line);box-shadow:0 2px 7px rgba(25,35,45,.045)}
-.panel{padding:18px}.hero{border-radius:9px;border-bottom:4px solid var(--red);box-shadow:0 4px 14px rgba(45,40,20,.08)}
-.row{border-radius:7px;background:var(--surface);border-width:1px;min-height:58px}.row:hover{background:var(--surface-2);transform:translateY(-1px);box-shadow:0 4px 12px rgba(30,40,50,.08)}
-.btn{border-radius:7px}.btn.primary{background:var(--accent);box-shadow:inset 0 -2px 0 rgba(0,0,0,.16)}
-.iconbtn{border-radius:7px}.stat{border:1px solid var(--line);border-radius:7px}
-.welcome{border-radius:9px;box-shadow:0 3px 12px rgba(30,40,50,.05);border-left-width:4px}
-/* Быстрые переходы между экранами — короткое появление с лёгким сдвигом */
-.main.view-enter{animation:workstationEnter .38s cubic-bezier(.22,.72,.24,1) both;transform-origin:50% 12%}
-@keyframes workstationEnter{0%{opacity:0;transform:translate3d(0,15px,0) scale(.992);filter:blur(2px)}65%{filter:blur(0)}100%{opacity:1;transform:translate3d(0,0,0) scale(1)}}
-.main.view-stable{animation:none}
-.main.view-enter>.narrow>*,.main.view-enter>.home>*{animation:panelReveal .34s cubic-bezier(.2,.7,.25,1) both}
-.main.view-enter>.narrow>*:nth-child(2),.main.view-enter>.home>*:nth-child(2){animation-delay:.045s}
-.main.view-enter>.narrow>*:nth-child(3),.main.view-enter>.home>*:nth-child(3){animation-delay:.085s}
-@keyframes panelReveal{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
-.theme-btn{min-width:42px;width:42px;padding:0;display:inline-grid;place-items:center;font-size:17px}
-.theme-btn .theme-symbol{font-size:18px;line-height:1}
-@media(max-width:640px){.topin{min-height:54px}.main{padding-top:15px}.nbtn{max-width:none}.theme-btn{min-width:36px;width:36px;padding:0}.panel{padding:15px}}
-@media(prefers-reduced-motion:reduce){.main.view-enter,.main.view-enter>*,.welcome{animation:none!important}}
 
 </style>
 
@@ -1013,14 +982,6 @@ function hashPw(pw,salt){
   return Promise.resolve('x'+h);
 }
 
-/* ================= Тема оформления ================= */
-var THEME_KEY='k1c.theme';
-function getTheme(){var t=lsGet(THEME_KEY);return (t==='light'||t==='dark')?t:'system'}
-function themeLabel(){var t=getTheme();return t==='system'?'Как на устройстве':(t==='dark'?'Тёмная':'Светлая')}
-function themeSymbol(){var t=getTheme();return t==='system'?'◐':(t==='dark'?'☾':'☀')}
-function applyTheme(){var t=getTheme(),root=document.documentElement;if(t==='system')root.removeAttribute('data-theme');else root.setAttribute('data-theme',t);var meta=document.querySelector('meta[name="theme-color"]');if(meta)meta.setAttribute('content',t==='dark'?'#343a40':'#ffd600')}
-function cycleTheme(){var t=getTheme();lsSet(THEME_KEY,t==='system'?'light':(t==='light'?'dark':'system'));applyTheme();render(true)}
-
 /* ================= Состояние интерфейса ================= */
 var V='auth',G=null;
 var AUTH={mode:'in',err:'',ok:''};
@@ -1070,11 +1031,9 @@ function termsHtml(c){
 function notesHtml(cur){return(cur&&cur.notes&&cur.notes.length)?cur.notes.map(function(n){return '<p>'+esc(n)+'</p>'}).join(''):''}
 function topbar(){
   var h='<div class="topbar"><div class="topin"><button class="brand" data-act="home" aria-label="На главную"><span class="logo">1С</span><span>Квест</span></button>';
-  h+='<nav class="nav"><button class="nbtn theme-btn" data-act="theme-cycle" title="Сменить тему: '+esc(themeLabel())+'" aria-label="Сменить тему"><span class="theme-symbol">'+themeSymbol()+'</span></button>';
   if(ME){
-    h+='<button class="nbtn" data-act="gloss">Словарь</button>'+(isAdmin()?'<button class="nbtn" data-act="admin">Админ</button>':'')+'<button class="nbtn" data-act="profile" title="Настройки профиля">'+esc(USERS[ME]?USERS[ME].name:ME)+'</button>';
+    h+='<nav class="nav"><button class="nbtn" data-act="gloss">Словарь</button>'+(isAdmin()?'<button class="nbtn" data-act="admin">Админ</button>':'')+'<button class="nbtn" data-act="profile" title="Настройки профиля">'+esc(USERS[ME]?USERS[ME].name:ME)+'</button></nav>';
   }
-  h+='</nav>';
   return h+'</div></div>';
 }
 function widget(ex,cur,done){
@@ -1320,7 +1279,7 @@ function render(keep){
   else if(V==='profile')v=profileView();
   else if(V==='admin')v=adminView();
   else v=homeView();
-  app.innerHTML=topbar()+'<main class="main '+(keep?'view-stable':'view-enter')+'">'+v+'</main>'; 
+  app.innerHTML=topbar()+'<main class="main view-enter">'+v+'</main>';
   if(!keep&&window.scrollTo)window.scrollTo(0,0);
   if(V==='ex'&&G&&G.mode==='lesson'&&G.cur&&G.cur.status==='ask'&&G.queue[G.qi].ex.k==='f'&&!keep){var i=document.getElementById('ans');if(i&&i.focus)i.focus()}
 }
@@ -1498,8 +1457,7 @@ app.addEventListener('click',function(e){
   var b=e.target.closest('[data-act]');
   if(!b||b.disabled)return;
   var a=b.getAttribute('data-act'),id=b.getAttribute('data-id');
-  if(a==='theme-cycle'){cycleTheme()}
-  else if(a==='auth-mode'){AUTH.mode=id;AUTH.err='';AUTH.ok='';render()}
+  if(a==='auth-mode'){AUTH.mode=id;AUTH.err='';AUTH.ok='';render()}
   else if(a==='auth-submit'){/* отправка идёт через submit формы */}
   else if(a==='logout')logout();
   else if(a==='home'){V='home';G=null;UI.confirm='';UI.msg='';render()}
@@ -1559,7 +1517,6 @@ app.addEventListener('click',function(e){
 
 /* ================= Запуск ================= */
 (function boot(){
-  applyTheme();
   // Temporary single-admin mode: no registration or sign-in screen.
   if(!USERS.admin){USERS.admin={name:lsGet('k1c.adminName')||'Администратор',role:'admin',created:Date.now()};saveUsers()}
   else{USERS.admin.role='admin';if(!USERS.admin.name)USERS.admin.name='Администратор';saveUsers()}
