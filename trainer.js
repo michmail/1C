@@ -1,5 +1,6 @@
-﻿/* =====================================================
-   Эмулятор 1С — логика. Загружается в trainer.html.
+/* =====================================================
+   Эмулятор 1С — логика + Контекстные меню (ПКМ).
+   Загружается в trainer.html.
    ===================================================== */
 (function(){
 const $ = s => document.querySelector(s);
@@ -53,6 +54,154 @@ let selObj = null, tab = 'main', openMenu = null;
 let treeOpen = {};
 let epTab = null;
 
+/* ---------- КОНТЕКСТНОЕ МЕНЮ (ПКМ) ---------- */
+let ctxMenu = null;
+
+function showContextMenu(e, commands){
+  e.preventDefault();
+  e.stopPropagation();
+  hideContextMenu();
+
+  // Фильтруем невалидные команды
+  const items = commands.filter(Boolean);
+  if(items.length === 0) return;
+
+  ctxMenu = document.createElement('div');
+  ctxMenu.className = 'context-menu-1c';
+  
+  let html = '';
+  items.forEach((it, idx) => {
+    if(it === '-') {
+      html += `<div class="ctx-sep"></div>`;
+    } else {
+      const icon = it.icon ? `<span class="ctx-icon">${it.icon}</span>` : '';
+      const label = it.label || '';
+      const shortcut = it.shortcut ? `<span class="ctx-shortcut">${it.shortcut}</span>` : '';
+      const sub = it.submenu ? `<span class="ctx-arrow">▸</span>` : '';
+      html += `<div class="ctx-item" data-ctx-idx="${idx}">${icon}<span class="ctx-label">${label}</span>${shortcut}${sub}</div>`;
+    }
+  });
+  
+  ctxMenu.innerHTML = html;
+  document.body.appendChild(ctxMenu);
+
+  // Позиционирование
+  let x = e.clientX, y = e.clientY;
+  const rect = ctxMenu.getBoundingClientRect();
+  if(x + rect.width > window.innerWidth) x = window.innerWidth - rect.width - 5;
+  if(y + rect.height > window.innerHeight) y = window.innerHeight - rect.height - 5;
+  ctxMenu.style.left = x + 'px';
+  ctxMenu.style.top = y + 'px';
+  ctxMenu.style.display = 'block';
+
+  // Обработчики
+  ctxMenu.querySelectorAll('.ctx-item').forEach(el => {
+    el.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const idx = parseInt(el.dataset.ctxIdx);
+      const cmd = items[idx];
+      if(cmd && cmd.action) {
+        hideContextMenu();
+        cmd.action();
+      }
+    });
+    el.addEventListener('mouseenter', ()=>{
+      // Поддержка подменю (упрощённая)
+      if(items[parseInt(el.dataset.ctxIdx)].submenu) {
+        // В реальной 1С подменю, но для простоты сделаем заглушку
+      }
+    });
+  });
+
+  setTimeout(() => {
+    document.addEventListener('click', hideContextMenu, {once:true});
+    document.addEventListener('contextmenu', hideContextMenu, {once:true});
+  }, 10);
+}
+
+function hideContextMenu(){
+  if(ctxMenu) { ctxMenu.remove(); ctxMenu = null; }
+}
+
+/* ---------- ДЕЙСТВИЯ ДЛЯ КОНТЕКСТНОГО МЕНЮ ---------- */
+function cmdCreate(folder){
+  const name = prompt('Имя нового объекта:');
+  if(!name) return;
+  if(config.objects.some(o=>o.name===name)){ alert('Объект с таким именем уже есть'); return; }
+  const map = {catalogs:'Справочник',docs:'Документ',reports:'Отчёт',enums:'Перечисление',const:'Константа',regAccum:'Регистр накопления',regInfo:'Регистр сведений',journals:'Журнал'};
+  const type = map[folder] || 'Справочник';
+  const o = {id:'o'+Date.now(), name, type, folder: folder || 'catalogs', synonym:name, attributes:[], module:''};
+  config.objects.push(o); saveCfg(); selObj=o.id; tab='main'; renderAll();
+}
+
+function cmdRename(objId){
+  const o = config.objects.find(x=>x.id===objId);
+  if(!o) return;
+  const name = prompt('Новое имя:', o.name);
+  if(name && name !== o.name) {
+    if(config.objects.some(x=>x.name===name)){ alert('Такое имя уже есть'); return; }
+    o.name = name;
+    saveCfg(); renderAll();
+  }
+}
+
+function cmdDelete(objId){
+  const o = config.objects.find(x=>x.id===objId);
+  if(!o) return;
+  if(confirm('Удалить объект «'+o.name+'»?')){
+    config.objects = config.objects.filter(x=>x.id!==objId);
+    delete config.records[objId];
+    config.documents = (config.documents||[]).filter(d=>d.typeId!==objId);
+    saveCfg(); selObj=null; renderAll();
+  }
+}
+
+function cmdProperties(objId){
+  if(!objId) return;
+  selObj = objId; tab='main'; renderAll();
+}
+
+function cmdUpdate(){
+  renderTree(); renderBody();
+}
+
+function cmdNewRecord(objId){
+  const name = prompt('Наименование элемента:'); if(!name) return;
+  const code = prompt('Код:','')||'';
+  config.records[objId] = config.records[objId] || [];
+  config.records[objId].push({name, code});
+  saveCfg(); renderTree(); renderBody();
+}
+
+function cmdEditRecord(objId, idx){
+  const row = config.records[objId]?.[idx];
+  if(!row) return;
+  const name = prompt('Наименование:', row.name);
+  if(name === null) return;
+  const code = prompt('Код:', row.code || '');
+  row.name = name; row.code = code;
+  saveCfg(); renderTree(); renderBody();
+}
+
+function cmdDeleteRecord(objId, idx){
+  if(!confirm('Удалить элемент?')) return;
+  config.records[objId].splice(idx, 1);
+  saveCfg(); renderTree(); renderBody();
+}
+
+function cmdNewDoc(objId){
+  const o = config.objects.find(x=>x.id===objId);
+  config.documents = config.documents || [];
+  config.documents.push({typeId:objId, typeName:o?.name||'', number:String(config.documents.length+1).padStart(4,'0'), date:new Date().toISOString().slice(0,10), posted:false});
+  saveCfg(); renderTree(); renderBody();
+}
+
+function cmdDeleteDoc(idx){
+  if(!confirm('Удалить документ?')) return;
+  config.documents.splice(idx, 1);
+  saveCfg(); renderTree(); renderBody();
+}
+
 /* ---------- ИНИЦИАЛИЗАЦИЯ ---------- */
 function init(){
   renderMenu(); renderToolbar(); renderTree(); renderTabs(); renderBody(); bindGlobal();
@@ -60,6 +209,8 @@ function init(){
 function bindGlobal(){
   document.addEventListener('click', e=>{
     if(openMenu && !e.target.closest('.menu')){ openMenu=null; renderMenu(); }
+    // Клик вне контекстного меню тоже его закрывает
+    if(ctxMenu && !e.target.closest('.context-menu-1c')) hideContextMenu();
   });
 }
 
@@ -117,10 +268,38 @@ function renderTree(){
       ${config.objects.filter(o=>o.folder==='reports').map(o=>`<div class="node l1 ${epTab===o.id?'sel':''}" data-ep="${o.id}"><span class="ic">📊</span>${esc(o.name)}</div>`).join('')}
       <div class="node l1" data-mode-switch="config" style="margin-top:12px;color:#804000"><span class="ic">⚙️</span>Конфигуратор</div>
     `;
-    tree.querySelectorAll('[data-ep]').forEach(el=>el.onclick=()=>{ epTab=el.dataset.ep||null; renderTree(); renderTabs(); renderBody(); });
+    tree.querySelectorAll('[data-ep]').forEach(el=>{
+      el.onclick=()=>{ epTab=el.dataset.ep||null; renderTree(); renderTabs(); renderBody(); };
+      el.oncontextmenu = (e) => {
+        const objId = el.dataset.ep;
+        if(!objId) {
+          showContextMenu(e, [
+            {label:'Обновить', icon:'🔄', action: ()=>renderTree()},
+            {label:'Свойства', icon:'⚙️', action: ()=>{ alert('Свойства базы'); }}
+          ]);
+          return;
+        }
+        const o = config.objects.find(x=>x.id===objId);
+        if(!o) return;
+        let cmds = [
+          {label:'Открыть', icon:'📂', action: ()=>{ epTab=objId; renderTree(); renderBody(); }},
+          {label:'Свойства', icon:'⚙️', action: ()=>cmdProperties(objId)},
+          '-',
+          {label:'Обновить', icon:'🔄', action: cmdUpdate}
+        ];
+        if(o.folder==='catalogs' || o.folder==='docs'){
+          cmds.unshift({label: o.folder==='catalogs'?'Создать элемент':'Создать документ', icon:'➕', action: ()=>{
+            if(o.folder==='catalogs') cmdNewRecord(objId);
+            else cmdNewDoc(objId);
+          }});
+        }
+        showContextMenu(e, cmds);
+      };
+    });
     tree.querySelector('[data-mode-switch]')?.addEventListener('click',()=>switchMode('config'));
     return;
   }
+  
   $('#sideTitle').textContent='Конфигурация';
   $('#winTitle').textContent='Конфигуратор - Конфигурация';
   const q = ($('#treeSearch')?.value||'').toLowerCase();
@@ -139,8 +318,41 @@ function renderTree(){
   });
   html.push(`<div class="node l1" data-mode-switch="enterprise" style="margin-top:8px;color:#804000"><span class="ic">🚀</span>1С:Предприятие</div>`);
   tree.innerHTML = html.join('');
-  tree.querySelectorAll('[data-folder]').forEach(el=>el.onclick=()=>{ treeOpen[el.dataset.folder]=treeOpen[el.dataset.folder]===false; renderTree(); });
-  tree.querySelectorAll('[data-obj]').forEach(el=>el.onclick=()=>{ selObj=el.dataset.obj; tab='main'; renderTree(); renderTabs(); renderBody(); });
+  
+  // Обработчики на папки
+  tree.querySelectorAll('[data-folder]').forEach(el=>{
+    el.onclick=()=>{ treeOpen[el.dataset.folder]=treeOpen[el.dataset.folder]===false; renderTree(); };
+    el.oncontextmenu = (e) => {
+      const folderId = el.dataset.folder;
+      const folderName = TREE.find(t=>t.id===folderId)?.name || folderId;
+      showContextMenu(e, [
+        {label: `Добавить в «${folderName}»`, icon:'➕', action: ()=>cmdCreate(folderId)},
+        {label:'Обновить', icon:'🔄', action: cmdUpdate},
+        '-',
+        {label:'Свойства папки', icon:'⚙️', action: ()=>{ alert('Свойства папки: '+folderName); }}
+      ]);
+    };
+  });
+
+  // Обработчики на объекты
+  tree.querySelectorAll('[data-obj]').forEach(el=>{
+    el.onclick=()=>{ selObj=el.dataset.obj; tab='main'; renderTree(); renderTabs(); renderBody(); };
+    el.oncontextmenu = (e) => {
+      const objId = el.dataset.obj;
+      const o = config.objects.find(x=>x.id===objId);
+      if(!o) return;
+      showContextMenu(e, [
+        {label:'Открыть', icon:'📂', action: ()=>{ selObj=objId; tab='main'; renderAll(); }},
+        {label:'Свойства', icon:'⚙️', action: ()=>cmdProperties(objId)},
+        '-',
+        {label:'Переименовать', icon:'✏️', action: ()=>cmdRename(objId)},
+        {label:'Удалить', icon:'🗑️', action: ()=>cmdDelete(objId)},
+        '-',
+        {label:'Обновить', icon:'🔄', action: cmdUpdate}
+      ]);
+    };
+  });
+  
   tree.querySelector('[data-mode-switch]')?.addEventListener('click',()=>switchMode('enterprise'));
 }
 
@@ -153,7 +365,17 @@ function renderTabs(){
   const list = ['main','data','movements','forms','rights','module'];
   const labels = {main:'📝 Основные', data:'📊 Данные', movements:'📈 Движения', forms:'🖼️ Формы', rights:'🔐 Права', module:'💻 Модули'};
   tabs.innerHTML = list.map(t=>`<div class="tab ${tab===t?'on':''}" data-tab="${t}">${labels[t]}</div>`).join('');
-  tabs.querySelectorAll('[data-tab]').forEach(el=>el.onclick=()=>{ tab=el.dataset.tab; renderTabs(); renderBody(); });
+  tabs.querySelectorAll('[data-tab]').forEach(el=>{
+    el.onclick=()=>{ tab=el.dataset.tab; renderTabs(); renderBody(); };
+    el.oncontextmenu = (e) => {
+      showContextMenu(e, [
+        {label:'Закрыть вкладку', icon:'❌', action: ()=>{ tab='main'; renderTabs(); renderBody(); }},
+        {label:'Закрыть все', icon:'❌', action: ()=>{ selObj=null; renderAll(); }},
+        '-',
+        {label:'Обновить', icon:'🔄', action: cmdUpdate}
+      ]);
+    };
+  });
 }
 
 /* ---------- ТЕЛО ---------- */
@@ -163,7 +385,7 @@ function renderBody(){
   const o = config.objects.find(x=>x.id===selObj);
   if(!o){
     b.innerHTML = `<div class="empty"><div class="big">📦</div><div>Выберите объект в дереве конфигурации слева</div><button class="sbtn pri" data-new-obj>➕ Добавить объект</button></div>`;
-    b.querySelector('[data-new-obj]')?.addEventListener('click', addObject);
+    b.querySelector('[data-new-obj]')?.addEventListener('click', ()=>cmdCreate('catalogs'));
     return;
   }
   if(tab==='main'){
@@ -180,7 +402,7 @@ function renderBody(){
         <button class="sbtn red" data-del>🗑️ Удалить</button>
       </div>`;
     b.querySelector('[data-save]').onclick = ()=>saveObj(o);
-    b.querySelector('[data-del]').onclick = ()=>delObj(o);
+    b.querySelector('[data-del]').onclick = ()=>cmdDelete(o.id);
   } else if(tab==='data'){
     const attrs = (o.attributes||[]).map(a=>a.name).join(', ');
     let html = `<div class="grp">Реквизиты</div>
@@ -243,6 +465,17 @@ function renderBody(){
     b.querySelector('[data-savemod]').onclick = ()=>{ o.module=$('#fModule').value; saveCfg(); alert('✅ Модуль сохранён'); };
     b.querySelector('[data-checkmod]').onclick = ()=>{ alert('✅ Синтаксических ошибок не обнаружено'); };
   }
+
+  // Контекстное меню на пустых областях вкладок
+  b.oncontextmenu = (e) => {
+    if(e.target.closest('.props') || e.target.closest('.actions') || e.target.closest('.tbl')) return;
+    showContextMenu(e, [
+      {label:'Обновить', icon:'🔄', action: cmdUpdate},
+      {label:'Свойства объекта', icon:'⚙️', action: ()=>cmdProperties(o.id)},
+      '-',
+      {label:'Закрыть', icon:'❌', action: ()=>{ selObj=null; renderAll(); }}
+    ]);
+  };
 }
 
 /* ---------- РЕЖИМ ПРЕДПРИЯТИЯ ---------- */
@@ -263,7 +496,7 @@ function epBody(){
     return `<div class="grp">${esc(o.name)} — Список</div>
       <div class="actions"><button class="sbtn pri" data-add-rec="${o.id}">➕ Добавить</button></div>
       <table class="tbl"><thead><tr><th>Наименование</th><th>Код</th><th></th></tr></thead><tbody>
-        ${rows.map((r,i)=>`<tr><td>${esc(r.name)}</td><td>${esc(r.code||'')}</td><td><button class="sbtn red" data-del-rec="${o.id}:${i}">✕</button></td></tr>`).join('') || '<tr><td colspan="3">Справочник пуст</td></tr>'}
+        ${rows.map((r,i)=>`<tr data-row-idx="${i}" data-row-obj="${o.id}"><td>${esc(r.name)}</td><td>${esc(r.code||'')}</td><td><button class="sbtn red" data-del-rec="${o.id}:${i}">✕</button></td></tr>`).join('') || '<tr><td colspan="3">Справочник пуст</td></tr>'}
       </tbody></table>`;
   }
   if(o.folder==='docs'){
@@ -271,7 +504,7 @@ function epBody(){
     return `<div class="grp">${esc(o.name)} — Документы</div>
       <div class="actions"><button class="sbtn pri" data-add-doc="${o.id}">➕ Создать</button></div>
       <table class="tbl"><thead><tr><th>Номер</th><th>Дата</th><th>Проведён</th><th>Действие</th></tr></thead><tbody>
-        ${docs.map((d,i)=>`<tr><td>${esc(d.number)}</td><td>${esc(d.date)}</td><td>${d.posted?'✅':'—'}</td><td><button class="sbtn" data-post="${i}">${d.posted?'↩️ Отменить':'▶️ Провести'}</button></td></tr>`).join('') || '<tr><td colspan="4">Документов нет</td></tr>'}
+        ${docs.map((d,i)=>`<tr data-doc-idx="${i}" data-doc-obj="${o.id}"><td>${esc(d.number)}</td><td>${esc(d.date)}</td><td>${d.posted?'✅':'—'}</td><td><button class="sbtn" data-post="${i}">${d.posted?'↩️ Отменить':'▶️ Провести'}</button></td></tr>`).join('') || '<tr><td colspan="4">Документов нет</td></tr>'}
       </tbody></table>`;
   }
   if(o.folder==='reports'){
@@ -281,40 +514,55 @@ function epBody(){
 }
 function bindEp(){
   $('#tabbody').querySelectorAll('[data-ep-open]').forEach(el=>el.onclick=()=>{ epTab=el.dataset.epOpen; renderTree(); renderBody(); });
-  $('#tabbody').querySelectorAll('[data-add-rec]').forEach(el=>el.onclick=()=>{
-    const name = prompt('Наименование:'); if(!name) return;
-    const code = prompt('Код:','')||'';
-    const id = el.dataset.addRec;
-    config.records[id]=config.records[id]||[];
-    config.records[id].push({name, code}); saveCfg(); renderBody();
-  });
-  $('#tabbody').querySelectorAll('[data-del-rec]').forEach(el=>el.onclick=()=>{
-    const [id,i]=el.dataset.delRec.split(':'); config.records[id].splice(+i,1); saveCfg(); renderBody();
-  });
-  $('#tabbody').querySelectorAll('[data-add-doc]').forEach(el=>el.onclick=()=>{
-    const id = el.dataset.addDoc;
-    const o = config.objects.find(x=>x.id===id);
-    config.documents = config.documents||[];
-    config.documents.push({typeId:id, typeName:o?.name||'', number:String(config.documents.length+1).padStart(4,'0'), date:new Date().toISOString().slice(0,10), posted:false});
-    saveCfg(); renderBody();
-  });
+  $('#tabbody').querySelectorAll('[data-add-rec]').forEach(el=>el.onclick=()=>cmdNewRecord(el.dataset.addRec));
+  $('#tabbody').querySelectorAll('[data-del-rec]').forEach(el=>el.onclick=()=>{const [id,i]=el.dataset.delRec.split(':'); cmdDeleteRecord(id, +i);});
+  $('#tabbody').querySelectorAll('[data-add-doc]').forEach(el=>el.onclick=()=>cmdNewDoc(el.dataset.addDoc));
   $('#tabbody').querySelectorAll('[data-post]').forEach(el=>el.onclick=()=>{
     const i=+el.dataset.post;
     config.documents[i].posted = !config.documents[i].posted;
     saveCfg(); renderBody();
   });
+  
+  // ПКМ на элементах списков
+  $('#tabbody').querySelectorAll('[data-row-idx]').forEach(el=>{
+    el.oncontextmenu = (e) => {
+      const idx = +el.dataset.rowIdx;
+      const objId = el.dataset.rowObj;
+      showContextMenu(e, [
+        {label:'Открыть', icon:'📂', action: ()=>{ alert('Открытие элемента'); }},
+        {label:'Изменить', icon:'✏️', action: ()=>cmdEditRecord(objId, idx)},
+        {label:'Удалить', icon:'🗑️', action: ()=>cmdDeleteRecord(objId, idx)},
+        '-',
+        {label:'Обновить', icon:'🔄', action: cmdUpdate}
+      ]);
+    };
+  });
+  $('#tabbody').querySelectorAll('[data-doc-idx]').forEach(el=>{
+    el.oncontextmenu = (e) => {
+      const idx = +el.dataset.docIdx;
+      showContextMenu(e, [
+        {label:'Открыть', icon:'📂', action: ()=>{ alert('Открытие документа'); }},
+        {label:'Провести/Отменить', icon:'▶️', action: ()=>{ config.documents[idx].posted = !config.documents[idx].posted; saveCfg(); renderBody(); }},
+        {label:'Удалить', icon:'🗑️', action: ()=>cmdDeleteDoc(idx)},
+        '-',
+        {label:'Обновить', icon:'🔄', action: cmdUpdate}
+      ]);
+    };
+  });
+
+  // ПКМ на пустой области списка
+  $('#tabbody').oncontextmenu = (e)=>{
+    if(e.target.closest('tr') || e.target.closest('button')) return;
+    const o = config.objects.find(x=>x.id===epTab);
+    if(!o) return;
+    let cmds = [{label:'Обновить', icon:'🔄', action: cmdUpdate}];
+    if(o.folder==='catalogs') cmds.unshift({label:'Создать элемент', icon:'➕', action: ()=>cmdNewRecord(o.id)});
+    if(o.folder==='docs') cmds.unshift({label:'Создать документ', icon:'➕', action: ()=>cmdNewDoc(o.id)});
+    showContextMenu(e, cmds);
+  };
 }
 
 /* ---------- CRUD ---------- */
-function addObject(){
-  const name = prompt('Имя объекта:'); if(!name) return;
-  if(config.objects.some(o=>o.name===name)){ alert('Объект уже есть'); return; }
-  const folder = prompt('Папка (catalogs/docs/enums/const/reports/regAccum/regInfo/journals):','catalogs')||'catalogs';
-  const map = {catalogs:'Справочник',docs:'Документ',reports:'Отчёт',enums:'Перечисление',const:'Константа',regAccum:'Регистр накопления',regInfo:'Регистр сведений',journals:'Журнал'};
-  const type = map[folder]||'Справочник';
-  const o = {id:'o'+Date.now(), name, type, folder, synonym:name, attributes:[], module:''};
-  config.objects.push(o); saveCfg(); selObj=o.id; tab='main'; renderAll();
-}
 function saveObj(o){
   o.name = $('#fName').value.trim()||o.name;
   o.synonym = $('#fSyn').value.trim()||o.name;
@@ -322,13 +570,6 @@ function saveObj(o){
   o.folder = $('#fFolder').value;
   o.comment = $('#fCom').value;
   saveCfg(); alert('✅ Объект записан'); renderAll();
-}
-function delObj(o){
-  if(!confirm('Удалить объект «'+o.name+'»?')) return;
-  config.objects = config.objects.filter(x=>x.id!==o.id);
-  delete config.records[o.id];
-  config.documents = (config.documents||[]).filter(d=>d.typeId!==o.id);
-  saveCfg(); selObj=null; renderAll();
 }
 function esc(s){ return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
