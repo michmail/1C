@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="ru" data-mode="light" data-acc="yellow" data-paper="grid">
+<head>
+<meta charset="utf-8">
+<title>1С Квест — учись программировать в 1С</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="Пошаговый курс по 1С:Предприятие: от первого справочника до кода модулей. Прямо в браузере, с тренажёром.">
+<meta name="theme-color" content="#F5F5EF">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="1С Квест">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geologica:wght@500;700;800;900&family=Golos+Text:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script>
+/* тема ставится до отрисовки, чтобы не было вспышки */
+(function(){try{
+  var p=JSON.parse(localStorage.getItem('r1c_prefs')||'{}'),h=document.documentElement;
+  var m=p.mode||'system'; if(m==='system') m=matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light';
+  h.dataset.mode=m; if(p.acc)h.dataset.acc=p.acc; if(p.paper)h.dataset.paper=p.paper; if(p.motion==='off')h.dataset.motion='off';
+}catch(e){}})();
+</script>
+</head>
+<body>
+<div id="intro" class="intro" aria-hidden="true"></div>
+
+<div id="shell">
+  <aside id="side"></aside>
+  <header id="top"></header>
+  <main id="view" tabindex="-1"></main>
+  <nav id="tabbar" aria-label="Основное меню"></nav>
+</div>
+
+<div id="sheet" aria-hidden="true"><div class="bg" data-act="sheet-close"></div><div class="box" role="dialog" aria-modal="true"></div></div>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<!-- грубый край для штампа -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <filter id="rough" x="-5%" y="-5%" width="110%" height="110%"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="4" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="2.6"/></filter>
+</defs></svg>
+
+<script src="course.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
