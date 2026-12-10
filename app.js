@@ -1064,12 +1064,16 @@ function introPlay(o={}){
   el.style.display='block';introEl=el;
   if(o.sound)soundIntro();
   const cv=el.querySelector('canvas'),ctx=cv.getContext('2d');
-  const dpr=Math.min(2,window.devicePixelRatio||1),W=window.innerWidth,H=window.innerHeight;
+  const dpr=Math.min(1.35,window.devicePixelRatio||1),W=window.innerWidth,H=window.innerHeight;
   cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);cv.style.width=W+'px';cv.style.height=H+'px';
-  let fin=false,t0=null,raf=0;
-  const done=()=>{if(fin)return;fin=true;cancelAnimationFrame(raf);el.classList.remove('go');el.innerHTML='';el.style.display='none';el.style.opacity='';el.onclick=null;if(o.after)o.after()};
+  let fin=false,t0=null,raf=0,lastFrame=0,finishTimer=0;
+  const done=()=>{if(fin)return;fin=true;cancelAnimationFrame(raf);clearTimeout(finishTimer);el.classList.remove('go');el.innerHTML='';el.style.display='none';el.style.opacity='';el.onclick=null;if(o.after)o.after()};
   const frame=ts=>{
-    if(fin)return;if(t0===null)t0=ts;
+    if(fin)return;
+    if(document.hidden){raf=requestAnimationFrame(frame);return}
+    if(ts-lastFrame<30){raf=requestAnimationFrame(frame);return}
+    lastFrame=ts;
+    if(t0===null)t0=ts;
     const t=(ts-t0)/1000;
     introDraw(ctx,W,H,dpr,t);
     if(t>IN_T-.5)el.style.opacity=String(Math.max(0,1-(t-(IN_T-.5))/.5));
@@ -1078,7 +1082,7 @@ function introPlay(o={}){
   };
   raf=requestAnimationFrame(frame);
   el.onclick=done;
-  setTimeout(done,IN_T*1000+900);
+  finishTimer=setTimeout(done,IN_T*1000+900);
   return true;
 }
 
