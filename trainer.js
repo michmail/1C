@@ -172,6 +172,61 @@ function normCfg(){
 function save(){ LS.set(KEY,config); }
 normCfg();
 
+/* ───────────── портативная информационная база ───────────── */
+function exportInfobase(){
+  const payload={
+    format:'1c-quest-infobase',
+    version:1,
+    name:config.name||'Учебная база',
+    exportedAt:new Date().toISOString(),
+    config:JSON.parse(JSON.stringify(config))
+  };
+  const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json;charset=utf-8'});
+  const url=URL.createObjectURL(blob);
+  const a=document.createElement('a');
+  a.href=url;
+  a.download=(payload.name.replace(/[^\wА-Яа-яЁё.-]+/g,'_')||'Учебная база')+'.ibx.json';
+  document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+  msg('Информационная база выгружена в файл «'+esc(a.download)+'».');
+}
+async function importInfobase(){
+  const input=document.createElement('input');
+  input.type='file';input.accept='.json,.ibx,.dt,application/json';
+  input.style.display='none';document.body.appendChild(input);
+  input.onchange=async()=>{
+    const file=input.files&&input.files[0];input.remove();
+    if(!file)return;
+    try{
+      const text=await file.text();
+      let payload;
+      try{payload=JSON.parse(text)}catch(e){
+        if(/\.dt$/i.test(file.name)){
+          throw new Error('Настоящий DT-файл выгрузки 1С содержит бинарный формат платформы. В учебном эмуляторе поддерживается только файл .ibx.json.');
+        }
+        throw new Error('Выбранный файл не является корректным JSON.');
+      }
+      if(payload.format!=='1c-quest-infobase'||!payload.config||!Array.isArray(payload.config.objects)){
+        throw new Error('Это не портативная информационная база 1С Квест.');
+      }
+      const ok=await dlg({title:'Загрузить информационную базу',w:460,icon:'open',cls:'dform',
+        body:`<p>Файл: <b>${esc(file.name)}</b></p><p>База: <b>${esc(payload.name||payload.config.name||'Учебная база')}</b></p><p>Текущее состояние будет заменено данными из файла.</p>`,
+        buttons:[{t:'Загрузить',v:true,def:1},{t:'Отмена',v:false,cancel:1}]});
+      if(!ok)return;
+      config=payload.config;
+      normCfg();save();
+      WM.wins=[];S.apps.cfg=false;S.apps.ep=false;
+      $('#app-cfg').innerHTML='';$('#app-ep').innerHTML='';
+      if(S.front==='cfg'){S.apps.cfg=true;buildCfg();showApp('cfg')}
+      else if(S.front==='ep'){S.apps.ep=true;buildEp();showApp('ep')}
+      else showApp('launch');
+      updateTitles();
+      msg('Информационная база «'+esc(config.name)+'» загружена.');
+    }catch(e){msg(e&&e.message?e.message:'Не удалось загрузить информационную базу.');}
+  };
+  input.click();
+}
+
 /* ───────────── имена ───────────── */
 function synFromName(n){
   n = String(n||'');
@@ -678,11 +733,11 @@ function menus(){
     'Конфигурация':[{t:'Открыть конфигурацию',fn:()=>{ WM.view='tree'; layoutCfg(); wtabsRender(); }},{t:'Закрыть конфигурацию',fn:stub('Закрыть конфигурацию')},{t:'Сохранить конфигурацию',ic:'save',fn:()=>{ save(); msgPush('Конфигурация сохранена.'); }},'-',
       {t:'Конфигурация базы данных',sub:[{t:'Обновить конфигурацию базы данных',k:'F7',ic:'upd',fn:updateDb},{t:'Сохранить конфигурацию БД в файл...',fn:stub('Сохранить конфигурацию БД в файл')}]},
       {t:'Поддержка',sub:[{t:'Настройка поддержки...',fn:stub('Настройка поддержки')}]},{t:'Расширения конфигурации',fn:stub('Расширения конфигурации')},'-',
-      {t:'Сохранить конфигурацию в файл...',fn:stub('Сохранить конфигурацию в файл')},{t:'Загрузить конфигурацию из файла...',fn:stub('Загрузить конфигурацию из файла')},'-',
+      {t:'Сохранить конфигурацию в файл...',fn:exportInfobase},{t:'Загрузить конфигурацию из файла...',fn:importInfobase},'-',
       {t:'Проверка конфигурации',ic:'check',fn:checkConfig},{t:'Окно конфигурации',k:'Ctrl+Shift+C',ic:'cfg',fn:()=>{ WM.view='tree'; layoutCfg(); wtabsRender(); const t=$('#cfg-tree'); if(t) t.focus(); }}],
     'Отладка':[{t:'Начать отладку',k:'F5',ic:'play',fn:startDebug},{t:'Запуск без отладки',k:'Ctrl+F5',ic:'ent',fn:startDebug},'-',
       {t:'Подключение',sub:[{t:'Автоматическое подключение...',fn:stub('Автоматическое подключение')}]},{t:'Остановка по ошибке...',fn:stub('Остановка по ошибке')},'-',{t:'Список точек останова',k:'Alt+F9',fn:stub('Список точек останова')},{t:'Удалить все точки останова',fn:stub('Удалить все точки останова')}],
-    'Администрирование':[{t:'Пользователи',fn:openUsers},{t:'Активные пользователи',fn:stub('Активные пользователи')},{t:'Журнал регистрации',fn:stub('Журнал регистрации')},'-',{t:'Выгрузить информационную базу...',fn:stub('Выгрузить информационную базу')},{t:'Загрузить информационную базу...',fn:stub('Загрузить информационную базу')},'-',{t:'Тестирование и исправление...',fn:stub('Тестирование и исправление')},{t:'Параметры информационной базы...',fn:stub('Параметры информационной базы')}],
+    'Администрирование':[{t:'Пользователи',fn:openUsers},{t:'Активные пользователи',fn:stub('Активные пользователи')},{t:'Журнал регистрации',fn:stub('Журнал регистрации')},'-',{t:'Выгрузить информационную базу...',fn:exportInfobase},{t:'Загрузить информационную базу...',fn:importInfobase},'-',{t:'Тестирование и исправление...',fn:stub('Тестирование и исправление')},{t:'Параметры информационной базы...',fn:stub('Параметры информационной базы')}],
     'Сервис':[{t:'Синтакс-помощник',k:'Ctrl+Shift+F1',ic:'help',fn:stub('Синтакс-помощник')},{t:'Шаблоны текста...',k:'Ctrl+Shift+T',fn:stub('Шаблоны текста')},'-',{t:'Параметры...',fn:stub('Параметры')}],
     'Окна':[{t:'Каскадом',fn:cascade},{t:'Закрыть все',fn:async()=>{ for(const w of WM.wins.slice()){ if(await wmClose(w)===false) break; } }},'-',{t:'Окно конфигурации',ic:'cfg',fn:()=>{ WM.view='tree'; layoutCfg(); wtabsRender(); }}].concat(wins.length?['-']:[]).concat(wins),
     'Справка':[{t:'Содержание справки',k:'F1',ic:'help',fn:stub('Содержание справки')},{t:'Синтакс-помощник',k:'Ctrl+Shift+F1',fn:stub('Синтакс-помощник')},'-',{t:'О программе...',fn:about}]

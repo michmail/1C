@@ -1119,7 +1119,7 @@ const DBG=()=>!!window.__GMDEBUG;
 const hearts3=(n,total=3)=>Array.from({length:total},(_,k)=>`<span class="hrt ${k<n?'':'off'}">${heartSvg}</span>`).join('');
 const retrig=(el,cls)=>{if(!el)return;el.classList.remove(cls);void el.offsetWidth;el.classList.add(cls)};
 const GAME_START={};
-function gameMount(id){gameStop();if(GAME_START[id])GAME_START[id]()}
+function gameMount(id){gameStop();const alias={architect:'build',debug:'boss'}[id]||id;if(GAME_START[alias])GAME_START[alias]()}
 
 function gamesView(){
   const s=STAT(),used=(s.gx&&s.gx.d===today())?s.gx.n:0,left=Math.max(0,GXP_CAP-used),pc=Math.round(used/GXP_CAP*100);

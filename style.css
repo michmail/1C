@@ -451,9 +451,20 @@ a.btn,a.back{text-decoration:none}
 
 /* ---------- заставка: рисуется знак, камера влетает внутрь, свет ---------- */
 .intro{position:fixed;inset:0;z-index:1000;overflow:hidden;background:#000;color:#fff;cursor:pointer;-webkit-tap-highlight-color:transparent}
-.intro .in-cv{position:absolute;left:0;top:0;display:block}
-.intro .in-hi{position:absolute;left:0;right:0;bottom:15vh;text-align:center;font:700 22px var(--f-d);letter-spacing:-.01em;opacity:0;padding:0 24px;animation:inHi 1.5s var(--ease) .85s both}
+.stream-stage{position:absolute;inset:0;display:grid;place-items:center;overflow:hidden;background:#050505}
+.stream-glow{position:absolute;width:min(58vw,680px);aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,rgba(255,232,190,.16),rgba(228,18,30,.08) 36%,transparent 68%);filter:blur(12px);animation:streamPulse 2.1s ease-out both}
+.stream-mark{position:relative;width:clamp(120px,24vw,210px);aspect-ratio:1;display:grid;place-items:center;transform:scale(.15);opacity:0;filter:drop-shadow(0 18px 30px rgba(229,9,20,.45));animation:streamMark 1.65s cubic-bezier(.16,.82,.25,1) .12s both}
+.stream-mark b{position:relative;z-index:2;font:900 clamp(54px,11vw,96px)/1 var(--f-d);letter-spacing:-.12em;color:#fff;text-indent:-.12em;text-shadow:0 3px 0 #c50a14}
+.stream-ribbon{position:absolute;inset:10% 20%;border-radius:14px;background:linear-gradient(135deg,#ff2530,#c80012);box-shadow:0 0 28px rgba(229,9,20,.5)}
+.stream-ribbon.r1{transform:skewY(-18deg) translateX(-28%) scaleY(.92)}
+.stream-ribbon.r2{transform:skewY(18deg) translateX(28%) scaleY(.92)}
+.stream-ribbon.r3{inset:30% 8%;background:linear-gradient(90deg,#a90010,#ff2632,#a90010);transform:skewX(-18deg);height:26%;top:40%}
+.stream-name{position:absolute;left:0;right:0;top:calc(50% + clamp(88px,15vw,130px));text-align:center;font:900 clamp(20px,5vw,44px)/1 var(--f-d);letter-spacing:.38em;text-indent:.38em;color:#f4f4f4;opacity:0;animation:streamName 1.25s ease-out .7s both}
+.intro .in-hi{position:absolute;left:0;right:0;bottom:7vh;text-align:center;font:700 20px var(--f-b);letter-spacing:-.01em;opacity:0;padding:0 24px;animation:inHi 1.2s var(--ease) 1s both}
 @keyframes inHi{0%{opacity:0;transform:translateY(10px)}25%{opacity:1;transform:none}72%{opacity:1}100%{opacity:0}}
+@keyframes streamMark{0%{transform:scale(.15) rotate(-12deg);opacity:0}38%{opacity:1}70%{transform:scale(1.08) rotate(0);opacity:1}100%{transform:scale(1);opacity:1}}
+@keyframes streamName{0%{opacity:0;transform:translateY(16px);filter:blur(8px)}35%,78%{opacity:1;transform:none;filter:none}100%{opacity:0}}
+@keyframes streamPulse{0%{transform:scale(.15);opacity:0}60%{opacity:1}100%{transform:scale(1.25);opacity:.15}}
 html[data-motion="off"] .intro{display:none!important}
 @media(prefers-reduced-motion:reduce){.intro{display:none!important}}
 /* ---------- игры ---------- */
@@ -740,6 +751,9 @@ html[data-motion="off"][data-paper="aurora"] body::before{animation:none}
 .msg.gate{display:flex;gap:10px;align-items:flex-start;background:var(--acc-soft,var(--card2));color:var(--ink);margin-bottom:14px;border:1.5px solid var(--line2)}
 .msg.gate svg{flex:none;width:18px;height:18px;margin-top:2px}
 .lr.lock .lcard{cursor:pointer}
+.lesson-preview{display:grid;gap:14px;margin:18px 0}
+.lesson-preview article{margin:0}
+.lesson-preview h2{margin:10px 0 12px}
 
 
 /* ---------- 2026 mobile/navigation/performance pass ---------- */
