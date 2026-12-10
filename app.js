@@ -402,6 +402,18 @@ function trackSeg(){
 }
 function unitsHTML(track){
   const tr=trackDef(track),guest=!user(),cur=guest?null:currentLesson();
+  const related={
+    l1:['l11'],l2:['l20'],l3:['l12'],l4:['l18','l19'],l5:['l19'],
+    l6:['l20'],l7:['l19'],l8:['l20'],l9:['l17','l20'],l10:['l19']
+  };
+  const relatedTo=id=>Object.keys(related).filter(k=>related[k].includes(id));
+  const linksFor=id=>{
+    const ids=related[id]||relatedTo(id);
+    if(!ids.length)return '';
+    return `<div class="lr-related"><span>Код по теме:</span>${ids.map(rid=>{
+      const x=byId(rid);return x?`<a href="#/lesson/${rid}">${esc(x.l.title)} ${ic('right')}</a>`:'';
+    }).join('')}</div>`;
+  };
   let h='';
   if(!guest&&!trackOpen(track))h+=`<div class="empty-note">${ic('lock')}<br>Этот раздел откроется после урока «${esc(byId(tr.after).l.title)}»</div>`;
   COURSE.forEach((u,ui)=>{
@@ -411,13 +423,13 @@ function unitsHTML(track){
     h+=`<section data-uc="${ui%8+1}"><div class="uh"><span class="ut">Блок ${bn}</span><div><h3>${esc(u.title)}</h3><small>${esc(u.desc)}</small></div><span class="cnt">${guest?u.lessons.length+' '+plural(u.lessons.length,'урок','урока','уроков'):dn+'/'+u.lessons.length}</span></div><ul class="ls">`;
     u.lessons.forEach(l=>{
       if(guest){
-        h+=`<li class="lr"><span class="lnode">${ic('book')}</span><button class="lcard" data-act="go" data-to="#/lesson/${l.id}"><span><b>${esc(l.title)}</b><small>${esc(l.time)} · прочитать бесплатно</small></span></button></li>`;return;
+        h+=`<li class="lr"><span class="lnode">${ic('book')}</span><div class="lcard-wrap"><button class="lcard" data-act="go" data-to="#/lesson/${l.id}"><span><b>${esc(l.title)}</b><small>${esc(l.time)} · прочитать бесплатно</small></span></button>${linksFor(l.id)}</div></li>`;return;
       }
       const st=lstate(l.id),open=unlocked(l.id),isCur=cur&&cur.l.id===l.id;
       const cls=!open?'lock':passed(l.id)?'done':isCur?'cur':'';
       const node=!open?ic('lock'):passed(l.id)?ic('check'):numOf(l.id);
       const n=l.test.length;
-      h+=`<li class="lr ${cls}"><span class="lnode">${node}</span><button class="lcard" data-act="${open?'go':'locked'}" data-to="#/lesson/${l.id}" data-id="${l.id}"><span><b>${esc(l.title)}</b><small>${esc(l.time)} · ${n} ${plural(n,'вопрос','вопроса','вопросов')}</small></span>${open?`<span class="chip ${st.cls}">${st.label}</span>`:''}</button></li>`;
+      h+=`<li class="lr ${cls}"><span class="lnode">${node}</span><div class="lcard-wrap"><button class="lcard" data-act="${open?'go':'locked'}" data-to="#/lesson/${l.id}" data-id="${l.id}"><span><b>${esc(l.title)}</b><small>${esc(l.time)} · ${n} ${plural(n,'вопрос','вопроса','вопросов')}</small></span>${open?`<span class="chip ${st.cls}">${st.label}</span>`:''}</button>${linksFor(l.id)}</div></li>`;
     });
     h+='</ul></section>';
   });
@@ -426,7 +438,7 @@ function unitsHTML(track){
 function guestHome(){
   const nq=LESSONS.reduce((a,x)=>a+x.l.test.length,0);
   return `<section class="g-hero"><div class="g-copy"><h1 class="h-lg">Учись 1С так, как работают в 1С</h1>
-    <p>${LESSONS.length} ${plural(LESSONS.length,'урок','урока','уроков')}, ${nq} вопросов и тренажёр, похожий на настоящую программу. Названия уроков ниже можно читать без входа. Сами уроки, тренажёр и игры открываются после входа.</p>
+    <p>${LESSONS.length} ${plural(LESSONS.length,'урок','урока','уроков')}, ${nq} вопросов и тренажёр, похожий на настоящую программу. Теорию можно читать без входа; тесты, тренажёр и игры доступны после входа.</p>
     <div class="row" style="gap:10px;flex-wrap:wrap"><button class="btn pri" data-act="authgate" data-to="#/" data-tab="up">Создать профиль</button><button class="btn ghost" data-act="authgate" data-to="#/" data-tab="in">Войти</button></div></div>
     <div class="g-lock" aria-hidden="true"><span class="tile">1С</span><i>${ic('lock')}</i></div></section>
   <div class="g-units"><div>${trackSeg()}</div><div id="units">${unitsHTML(UI.track)}</div></div>`;
@@ -475,7 +487,7 @@ function lessonView(id){
       <div class="meta"><span class="chip">${esc(l.time)}</span><span class="chip">${l.cards.length} ${plural(l.cards.length,'карточка','карточки','карточек')}</span></div></div>
       ${l.simple?`<div class="note" style="margin-bottom:16px">${ic('bulb')}<div><b>Простыми словами</b><p>${inl(l.simple)}</p></div></div>`:''}
       <div class="lesson-preview">${l.cards.map((c,i)=>`<article class="card edge"><span class="chip">${i+1} / ${l.cards.length}</span><h2>${esc(c.t)}</h2>${c.x?`<div class="rich">${inl(c.x)}</div>`:''}${c.code?codeBlock(c.code):''}${c.x2?`<div class="rich">${inl(c.x2)}</div>`:''}${c.s?`<div class="note">${ic('bulb')}<div><b>Проще запомнить</b><p>${inl(c.s)}</p></div></div>`:''}</article>`).join('')}</div>
-      <div class="card guest-note"><div style="flex:1"><b>Хочешь пройти тест или практику?</b><p class="mut sm">Создай бесплатный профиль — тренажёр и игры станут доступны.</p></div><a class="btn pri" href="#/auth" style="text-decoration:none">Войти или зарегистрироваться</a></div>`;
+      <div class="card guest-note"><div style="flex:1"><b>Хочешь пройти тест или практику?</b><p class="mut sm">Создай бесплатный профиль — откроются тесты, тренажёр и игры.</p></div><a class="btn pri" href="#/auth" style="text-decoration:none">Войти или зарегистрироваться</a></div>`;
   }
   if(!unlocked(id))return `<a class="back" href="#/">${ic('left')}К курсу</a><div class="empty-note">${ic('lock')}<br><br><b>${esc(l.title)}</b><br>${esc(lockReason(id))}</div>`;
   const p=getP(id),st=lstate(id),adm=isAdmin();
@@ -1060,7 +1072,7 @@ function introDraw(c,W,H,dpr,t){
   /* экран залит жёлтым: он гаснет, а изнутри вылетают полосы света */
   const dim=inClamp((t-2.3)/.6);
   if(dim>0){c.fillStyle='rgba(0,0,0,'+dim+')';c.fillRect(0,0,W,H)}
-  inColumns(c,W,H,t,W<600?44:78);
+  inColumns(c,W,H,t,W<600?16:30);
   if(t>2.1&&t<3.1){
     const k=Math.sin(Math.PI*inClamp((t-2.1)/1.0))*.28;
     const g=c.createRadialGradient(W/2,H/2,0,W/2,H/2,Math.max(W,H)*.6);
@@ -1068,12 +1080,7 @@ function introDraw(c,W,H,dpr,t){
   }
 }
 function introHTML(greet){
-  return `<div class="stream-stage" aria-label="1С Квест">
-    <div class="stream-glow"></div>
-    <div class="stream-mark"><span class="stream-ribbon r1"></span><span class="stream-ribbon r2"></span><span class="stream-ribbon r3"></span><b>1С</b></div>
-    <div class="stream-name">КВЕСТ</div>
-    ${greet?`<div class="in-hi">${greet}</div>`:''}
-  </div>`;
+  return `<canvas class="in-cv"></canvas>${greet?`<div class="in-hi">${greet}</div>`:''}`;
 }
 let introEl=null;
 function introPlay(o={}){
@@ -1083,10 +1090,26 @@ function introPlay(o={}){
   el.className='intro go';el.style.opacity='';el.innerHTML=introHTML(o.greet?esc(o.greet):'');
   el.style.display='block';introEl=el;
   if(o.sound)soundIntro();
-  let fin=false,finishTimer=0;
-  const done=()=>{if(fin)return;fin=true;clearTimeout(finishTimer);el.classList.remove('go');el.innerHTML='';el.style.display='none';el.style.opacity='';el.onclick=null;if(o.after)o.after()};
+  const cv=el.querySelector('canvas'),ctx=cv.getContext('2d');
+  const dpr=Math.min(.8,window.devicePixelRatio||1),W=window.innerWidth,H=window.innerHeight;
+  cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);cv.style.width=W+'px';cv.style.height=H+'px';
+  let fin=false,t0=null,raf=0,lastFrame=0,finishTimer=0;
+  const done=()=>{if(fin)return;fin=true;cancelAnimationFrame(raf);clearTimeout(finishTimer);el.classList.remove('go');el.innerHTML='';el.style.display='none';el.style.opacity='';el.onclick=null;if(o.after)o.after()};
+  const frame=ts=>{
+    if(fin)return;
+    if(document.hidden){raf=requestAnimationFrame(frame);return}
+    if(ts-lastFrame<42){raf=requestAnimationFrame(frame);return}
+    lastFrame=ts;
+    if(t0===null)t0=ts;
+    const t=(ts-t0)/1000;
+    introDraw(ctx,W,H,dpr,t);
+    if(t>IN_T-.5)el.style.opacity=String(Math.max(0,1-(t-(IN_T-.5))/.5));
+    if(t>=IN_T){done();return}
+    raf=requestAnimationFrame(frame);
+  };
+  raf=requestAnimationFrame(frame);
   el.onclick=done;
-  finishTimer=setTimeout(done,2100);
+  finishTimer=setTimeout(done,IN_T*1000+900);
   return true;
 }
 
@@ -2037,8 +2060,8 @@ window.addEventListener('hashchange',()=>{
   if(n>=2&&hist[n-2]===h){hist.pop();navDir='back'}else{hist.push(h);if(hist.length>60)hist.shift();navDir='fwd'}
   render();
 });
-const GUEST_OK={home:1,lesson:1,play:1,dict:1,auth:1};
-const GATE_WHY={lesson:'Уроки открываются после входа.',play:'Тесты и практика открываются после входа.',sim:'Тренажёр открывается после входа.',games:'Игры открываются после входа.',dict:'Словарь доступен бесплатно.',me:'Профиль появится после входа.',admin:'Админ-панель — только для администратора.'};
+const GUEST_OK={home:1,lesson:1,dict:1,auth:1};
+const GATE_WHY={lesson:'Названия и теория доступны без входа.',play:'Тесты и практика открываются после входа.',sim:'Тренажёр открывается после входа.',games:'Игры открываются после входа.',dict:'Словарь доступен бесплатно.',me:'Профиль появится после входа.',admin:'Админ-панель — только для администратора.'};
 function ghostOut(old,dir,tab){
   try{
     const r=old.getBoundingClientRect(),g=old.cloneNode(true);
@@ -2066,6 +2089,12 @@ function render(o={}){
   const R=UI.R=parse();
   if(!o.quiet)gameStop();
   if(R.name==='auth'&&user()){const to=UI.afterAuth;UI.afterAuth=null;location.replace(to&&to!=='#/auth'?to:'#/me');return}
+  if(!user()&&R.name==='play'){
+    UI.afterAuth='#/play/'+encodeURIComponent(R.a)+'/'+encodeURIComponent(R.b);
+    UI.authWhy='Теория, тесты и интерактивные занятия доступны после входа. Прочитать урок можно со страницы курса.';
+    UI.authTab='in';
+    location.replace('#/auth');return;
+  }
   if(!user()&&!GUEST_OK[R.name]){
     /* гость видит только названия курса: всё остальное — после входа */
     UI.afterAuth=(R.name==='sim'||R.name==='games'||R.name==='dict'||R.name==='me'||R.name==='lesson'||R.name==='play')?(location.hash||'#/'):'#/';
