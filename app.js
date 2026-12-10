@@ -69,6 +69,7 @@ function applyPref(){
   h.dataset.mode=dark?'dark':'light'; h.dataset.acc=PREF.acc; h.dataset.paper=PREF.paper;
   if(PREF.motion==='off')h.dataset.motion='off'; else delete h.dataset.motion;
   const m=$('meta[name=theme-color]'); if(m)m.content=dark?'#0E1017':'#F5F5EF';
+  syncSimTheme();
 }
 try{matchMedia('(prefers-color-scheme:dark)').addEventListener('change',()=>{if(PREF.mode==='system')applyPref()})}catch(e){}
 
@@ -323,9 +324,10 @@ function confetti(x,y,n=46){
 /* =====================================================
    Каркас, маршруты и экраны (кроме занятия и тренажёра)
    ===================================================== */
-const UI={afterAuth:null,authWhy:'',track:LS.get('r1c_track','cfg'),dq:'',dg:'all',admTab:'over',authTab:'in',R:null};
+const UI={afterAuth:null,authWhy:'',track:LS.get('r1c_track','cfg'),dq:'',dg:'all',admTab:'over',admQuery:'',authTab:'in',R:null};
 if(!TRACKS.some(t=>t.id===UI.track))UI.track='cfg';
-const ava=(sz='')=>`<span class="ava ${sz}" data-me style="--av:${PREF.avc}">${PREF.emo}</span>`;
+const avatarContent=()=>user()&&user().avatar?`<img src="${esc(user().avatar)}" alt="">`:PREF.emo;
+const ava=(sz='')=>`<span class="ava ${sz}" data-me style="--av:${PREF.avc}">${avatarContent()}</span>`;
 const notFound=()=>`<div class="empty-note">Такой страницы нет.<br><br><a class="btn pri" href="#/">На главную</a></div>`;
 
 function parse(){
@@ -389,7 +391,7 @@ function tabsInd(root){
     r.style.setProperty('--x',on.offsetLeft+'px');r.style.setProperty('--w',on.offsetWidth+'px');
   });
 }
-const refreshAva=()=>$$('.ava[data-me]').forEach(a=>{a.style.setProperty('--av',PREF.avc);a.textContent=PREF.emo});
+const refreshAva=()=>$$('.ava[data-me]').forEach(a=>{a.style.setProperty('--av',PREF.avc);a.innerHTML=avatarContent()});
 
 /* ---------- главная ---------- */
 function ringHTML(done,goal){
@@ -532,6 +534,7 @@ function meView(){
   const adm=u&&u.role==='admin';
   return `<div class="stack" style="gap:18px">
   <div class="pf-top">${ava('xl')}<div><h1>${u?esc(u.name):'Гость'}</h1><div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap"><span class="chip done">${esc(rk.name)}</span>${adm?'<span class="chip">Администратор</span>':''}${u?'':'<span class="chip draft">Без профиля</span>'}</div></div></div>
+  ${u?`<div class="card"><div class="lbl">Фото профиля</div><div class="row" style="gap:12px;flex-wrap:wrap;align-items:center">${ava('md')}<label class="btn sm" for="avatar-file">Загрузить с устройства</label>${u.avatar?'<button class="btn sm ghost" data-act="avatar-clear">Удалить фото</button>':''}<input id="avatar-file" type="file" accept="image/jpeg,image/png,image/webp" data-chg="avatar" hidden></div><p class="mut sm" style="margin-top:8px">JPG, PNG или WebP. Изображение хранится только в этом браузере.</p></div>`:''}
   <div class="card"><div class="row between"><b>${s.xp} XP</b><span class="mut sm">${rk.next?`до «${esc(rk.nextName)}» ещё ${rk.next-s.xp}`:'высший ранг'}</span></div><div class="bar" style="margin-top:10px"><i data-w="${rk.pct}"></i></div></div>
   <div class="facts" style="margin-top:0"><div class="fact"><b>${sk}</b><span>${plural(sk,'день','дня','дней')} подряд</span></div><div class="fact"><b>${LESSONS.filter(x=>getP(x.l.id).task).length}</b><span>практик</span></div><div class="fact"><b>${doneCount()}/${LESSONS.length}</b><span>уроков сдано</span></div></div>
   ${badgesHTML()}
@@ -553,6 +556,8 @@ function meView(){
     <div class="card"><div class="lbl">Аккаунт</div>
       ${u?`<div class="fld"><label for="nm">Как к тебе обращаться</label><input class="inp" id="nm" value="${esc(u.name)}" maxlength="30"></div>
       <button class="btn sm" data-act="rename" style="align-self:flex-start">Сохранить имя</button>
+      <div class="fld"><label for="bio">О себе</label><textarea class="inp" id="bio" maxlength="120" rows="3" placeholder="Коротко расскажи о себе">${esc(u.bio||'')}</textarea></div>
+      <button class="btn sm" data-act="bio-save" style="align-self:flex-start">Сохранить описание</button>
       <button class="btn ghost block" data-act="logout">${ic('logout')}Выйти</button>`
       :`<p class="mut">Создай профиль, чтобы к тебе обращались по имени, а прогресс не терялся.</p><a class="btn pri block" href="#/auth" style="text-decoration:none">Войти или создать профиль</a>`}
       <button class="btn ghost block" data-act="reset-me" style="color:var(--red)">${ic('trash')}Сбросить мой прогресс</button>
@@ -605,21 +610,26 @@ async function authGo(btn){
 
 /* ---------- админка ---------- */
 const ADM=[['over','Обзор'],['users','Пользователи'],['course','Курс'],['access','Доступ'],['logs','Журнал'],['sync','Перенос']];
+function admUsersHTML(){
+  const q=UI.admQuery.trim().toLowerCase();
+  return DB.users.filter(x=>!q||x.name.toLowerCase().includes(q)||x.login.toLowerCase().includes(q)).map(x=>{
+    const n=Object.values(DB.progress[x.id]||{}).filter(p=>p.pass).length;
+    return `<tr><td>${esc(x.name)}</td><td>${esc(x.login)}</td><td><select class="inp" style="min-height:40px;width:auto" data-chg="role" data-id="${esc(x.id)}">${['admin','teacher','student'].map(r=>`<option ${x.role===r?'selected':''}>${r}</option>`).join('')}</select></td><td>${n}</td><td>${(DB.stats[x.id]||{}).xp||0}</td><td style="white-space:nowrap"><button class="btn sm ghost" data-act="adm-xp" data-id="${esc(x.id)}">XP</button> <button class="btn sm ghost" data-act="adm-reset-user" data-id="${esc(x.id)}">Прогресс</button> <button class="btn sm ghost" data-act="adm-pw" data-id="${esc(x.id)}">Пароль</button> <button class="btn sm ghost" data-act="adm-del" data-id="${esc(x.id)}">Удалить</button></td></tr>`;
+  }).join('')||'<tr><td colspan="6" class="mut">Пользователи не найдены</td></tr>';
+}
 function admBody(){
   const t=UI.admTab;
   if(t==='over'){
     const nq=LESSONS.reduce((a,x)=>a+x.l.test.length,0);
     const pass=Object.keys(DB.progress).reduce((a,k)=>a+Object.values(DB.progress[k]).filter(p=>p.pass).length,0);
     const act=DB.users.filter(x=>(DB.stats[x.id]||{}).last===today()).length;
-    const top=DB.users.map(x=>({n:x.name,xp:(DB.stats[x.id]||{}).xp||0})).sort((a,b)=>b.xp-a.xp).slice(0,5);
-    return `<div class="kpis"><div class="card kpi"><b>${DB.users.length}</b><span>пользователей</span></div><div class="card kpi"><b>${act}</b><span>занимались сегодня</span></div><div class="card kpi"><b>${pass}</b><span>тестов сдано</span></div><div class="card kpi"><b>${nq}</b><span>вопросов в курсе</span></div></div>
+    const top=DB.users.map(x=>({n:x.name,xp:(DB.stats[x.id]||{}).xp||0})).sort((a,b)=>b.xp-a.xp).slice(0,5),xp=DB.users.reduce((a,x)=>a+((DB.stats[x.id]||{}).xp||0),0);
+    return `<div class="kpis"><div class="card kpi"><b>${DB.users.length}</b><span>пользователей</span></div><div class="card kpi"><b>${act}</b><span>занимались сегодня</span></div><div class="card kpi"><b>${pass}</b><span>тестов сдано</span></div><div class="card kpi"><b>${xp}</b><span>XP всего</span></div><div class="card kpi"><b>${nq}</b><span>вопросов в курсе</span></div></div>
     <h2 class="sec-t">Лучшие по опыту</h2><div class="card"><div class="stack" style="gap:8px">${top.map((x,i)=>`<div class="row between"><span>${i+1}. ${esc(x.n)}</span><b>${x.xp} XP</b></div>`).join('')}</div></div>`;
   }
   if(t==='users'){
-    return `<div class="card"><div class="tscroll"><table class="tbl"><thead><tr><th>Имя</th><th>Логин</th><th>Роль</th><th>Сдано</th><th></th></tr></thead><tbody>${DB.users.map(x=>{
-      const n=Object.values(DB.progress[x.id]||{}).filter(p=>p.pass).length;
-      return `<tr><td>${esc(x.name)}</td><td>${esc(x.login)}</td><td><select class="inp" style="min-height:40px;width:auto" data-chg="role" data-id="${esc(x.id)}">${['admin','teacher','student'].map(r=>`<option ${x.role===r?'selected':''}>${r}</option>`).join('')}</select></td><td>${n}</td><td style="white-space:nowrap"><button class="btn sm ghost" data-act="adm-pw" data-id="${esc(x.id)}">Пароль</button> <button class="btn sm ghost" data-act="adm-del" data-id="${esc(x.id)}">Удалить</button></td></tr>`;
-    }).join('')}</tbody></table></div></div>`;
+    return `<div class="card"><div class="fld"><label for="adm-q">Найти пользователя по имени или логину</label><input class="inp" id="adm-q" value="${esc(UI.admQuery)}" autocomplete="off"></div><div class="tscroll"><table class="tbl"><thead><tr><th>Имя</th><th>Логин</th><th>Роль</th><th>Сдано</th><th>XP</th><th>Действия</th></tr></thead><tbody id="admusbody">${admUsersHTML()}</tbody></table></div></div>
+      <button class="btn sm" data-act="adm-export-stats">Скачать статистику CSV</button>`;
   }
   if(t==='course'){
     return COURSE.map((u,ui)=>`<div class="card" style="margin-bottom:12px"><b>Блок ${ui+1}. ${esc(u.title)}</b> <span class="chip">${esc(trackDef(u.track).title)}</span>${u.lessons.map(l=>`<div class="row between" style="padding:9px 0;border-top:1.5px solid var(--line);margin-top:9px"><a href="#/lesson/${l.id}" style="color:inherit">${numOf(l.id)}. ${esc(l.title)}</a><span class="mut sm">${l.test.length} в. · ${l.cards.length} к.</span></div>`).join('')}</div>`).join('');
@@ -646,6 +656,40 @@ function exportDB(){
   const a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([JSON.stringify(o,null,2)],{type:'application/json'}));
   a.download='1c-kvest-backup-'+today()+'.json';document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+function exportStats(){
+  const cell=v=>`"${String(v??'').replace(/"/g,'""')}"`;
+  const rows=[['Имя','Логин','Роль','XP','Сдано уроков','Последняя активность'],...DB.users.map(u=>[
+    u.name,u.login,u.role,(DB.stats[u.id]||{}).xp||0,
+    Object.values(DB.progress[u.id]||{}).filter(p=>p.pass).length,
+    (DB.stats[u.id]||{}).last||''
+  ])];
+  const csv='\uFEFF'+rows.map(r=>r.map(cell).join(';')).join('\r\n');
+  const url=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');
+  a.href=url;a.download='1c-kvest-statistika-'+today()+'.csv';document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+async function setAvatar(file){
+  const u=user();if(!u)return;
+  if(!file||!/^image\/(jpeg|png|webp)$/.test(file.type))return toast('Выбери изображение JPG, PNG или WebP.');
+  if(file.size>8*1024*1024)return toast('Исходное изображение должно быть меньше 8 МБ.');
+  try{
+    const src=await new Promise((resolve,reject)=>{
+      const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=()=>reject(new Error('Не удалось прочитать изображение.'));r.readAsDataURL(file);
+    });
+    const img=await new Promise((resolve,reject)=>{
+      const im=new Image();im.onload=()=>resolve(im);im.onerror=()=>reject(new Error('Файл не является корректным изображением.'));im.src=src;
+    });
+    const scale=Math.min(1,512/Math.max(img.naturalWidth,img.naturalHeight)),canvas=document.createElement('canvas');
+    canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
+    const ctx=canvas.getContext('2d');if(!ctx)throw new Error('Не удалось обработать изображение.');
+    ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);
+    let data=canvas.toDataURL('image/jpeg',.82),quality=.72;
+    while(data.length>360000&&quality>=.48){data=canvas.toDataURL('image/jpeg',quality);quality-=.08}
+    if(data.length>360000)throw new Error('Не удалось сжать изображение до нужного размера.');
+    u.avatar=data;save();render({quiet:true});toast('Фото профиля обновлено');
+  }catch(e){toast(e.message||'Не удалось загрузить фото профиля.')}
 }
 function importDB(file){
   const r=new FileReader();
@@ -724,8 +768,15 @@ function cardHTML(c,anim){
   if(c.code)h+=codeBlock(c.code);
   if(c.x2)h+=`<div class="rich">${rich(c.x2,used)}</div>`;
   if(c.s)h+=`<div class="note">${ic('bulb')}<div><b>Проще запомнить</b><p>${inl(c.s,used)}</p></div></div>`;
-  if(c.shots)h+=`<div class="shots">${c.shots.map(s=>`<img class="shot" loading="lazy" src="${esc(s)}" alt="Скриншот к уроку" onerror="this.replaceWith(Object.assign(document.createElement('p'),{className:'mut sm',textContent:'Скриншот не загрузился'}))">`).join('')}</div>`;
+  if(c.shots)h+=`<div class="shots">${c.shots.map((s,i)=>lessonIllustration(c,s,i)).join('')}</div>`;
   return h+'</div>';
+}
+function lessonIllustration(c,source,index){
+  const lesson=PL&&PL.x&&PL.x.l,title=lesson?lesson.title:'Материалы курса';
+  const sample=(c.code||(lesson&&lesson.task&&lesson.task.sample)||c.t).split('\n').slice(0,7);
+  const rows=sample.map((line,i)=>`<div class="shot-line"><i>${i+1}</i><code>${esc(line)}</code></div>`).join('');
+  const n=(String(source).match(/\d+/)||[])[0]||String(index+1);
+  return `<figure class="lesson-shot" role="img" aria-label="Учебная иллюстрация к уроку «${esc(title)}»"><div class="ls-top"><span class="ls-logo">1С</span><b>Конфигуратор · ${esc(title)}</b><span class="ls-window">− □ ×</span></div><div class="ls-menu">Файл　 Правка　 Конфигурация　 Отладка　 Сервис</div><div class="ls-work"><aside><b>Конфигурация</b><span>▾ Справочники</span><span>　Товары</span><span>▸ Документы</span><span>▸ Регистры</span></aside><section><div class="ls-tab">${esc(c.t)} · иллюстрация ${esc(n)}</div><div class="ls-editor">${rows}</div><div class="ls-status">Учебный пример · визуализация интерфейса тренажёра</div></section></div></figure>`;
 }
 function paintTheory(anim){
   const c=PL.x.l.cards[PL.i],last=PL.i===PL.n-1;
@@ -911,7 +962,17 @@ function shim(ifr){
 }
 function afterSim(){
   const f=$('#simif');if(!f)return;
-  f.addEventListener('load',()=>shim(f));
+  f.addEventListener('load',()=>{shim(f);syncSimTheme()});
+  syncSimTheme();
+}
+function syncSimTheme(){
+  const f=$('#simif');if(!f)return;
+  const root=f.contentDocument&&f.contentDocument.documentElement;if(!root)return;
+  const style=getComputedStyle(document.documentElement);
+  root.dataset.themeMode=document.documentElement.dataset.mode;
+  root.style.setProperty('--theme-accent',style.getPropertyValue('--acc').trim());
+  root.style.setProperty('--theme-surface',style.getPropertyValue('--card').trim());
+  root.style.setProperty('--theme-ink',style.getPropertyValue('--ink').trim());
 }
 function toggleFull(){
   const s=$('#simpage');if(!s)return;
@@ -1122,7 +1183,8 @@ const GAMES=[
   {id:'architect',e:'🏗️',t:'Архитектор базы',tag:'Логика',d:'Собери верную структуру справочника, документа и таблицы по требованиям задачи.',c:'#E07B16'},
   {id:'runner',e:'⚡',t:'Скорость платформы',tag:'Реакция',d:'Реагируй на команды и собирай правильный синтаксис в реальном времени.',c:'#2B4BDB'},
   {id:'debug',e:'🐞',t:'Отладочная дуэль',tag:'Знания',d:'Находи баги быстрее соперника и удерживайся в программе до финала.',c:'#D6291F'},
-  {id:'memo',e:'🃏',t:'Карта конфигурации',tag:'Память',d:'Найди пары «объект — назначение» и собери карту учебной базы.',c:'#7A5CE0'}
+  {id:'memo',e:'🃏',t:'Карта конфигурации',tag:'Память',d:'Найди пары «объект — назначение» и собери карту учебной базы.',c:'#7A5CE0'},
+  {id:'arena',e:'⏱️',t:'Экспресс-экзамен',tag:'Спринт',d:'Ответь на 10 случайных вопросов по 1С, пока не истекла минута.',c:'#167A91'}
 ];
 const gameDef=id=>GAMES.find(g=>g.id===id);
 const GM={t:[],kd:null,raf:0,off:[]};
@@ -1195,6 +1257,46 @@ function gmResult(g,score,res,lines,o){
   if(rec&&res.best>0)confetti(innerWidth/2,innerHeight*.35,60);
 }
 const gmStat=(a,b)=>`<div><b>${a}</b><span>${b}</span></div>`;
+
+/* ======================= ЭКСПРЕСС-ЭКЗАМЕН ======================= */
+GAME_START.arena=()=>{
+  const g=gameDef('arena'),bank=shuffle(LESSONS.flatMap(({l})=>l.test
+    .filter(q=>Array.isArray(q.o)&&q.o.length>=2)
+    .map(q=>({q:q.q,o:q.o,a:q.a,e:q.e})))).slice(0,10);
+  if(bank.length<10){stage().innerHTML='<div class="msg err">Вопросов для раунда пока недостаточно.</div>';return}
+  gmIntro(g,['10 случайных вопросов из курса','60 секунд на весь раунд','Верный ответ даёт очки, серия ответов увеличивает бонус'],start);
+  function start(){
+    gameStop();let i=0,score=0,correct=0,streak=0,seconds=60,locked=false;
+    const finish=()=>{
+      const extra={correct,rounds:10},res=gameFinish('arena',score,Math.min(25,Math.floor(score/60)),extra);
+      gmResult(g,score,res,gmStat(correct,'верных')+gmStat(10-correct,'ошибок')+gmStat(60-seconds,'секунд'),
+        {emoji:correct>=8?'🏆':'⏱️',title:correct>=8?'Отличный раунд!':'Раунд завершён',onAgain:()=>GAME_START.arena()});
+    };
+    const paint=()=>{
+      if(i>=bank.length)return finish();
+      locked=false;
+      const q=bank[i];
+      stage().innerHTML=`<div class="card edge arena-card" style="--gc:${g.c}"><div class="row between"><span class="chip">Вопрос ${i+1} из ${bank.length}</span><span class="arena-clock" id="arena-clock">${seconds} сек.</span></div><div class="arena-meter"><i style="width:${(i/bank.length)*100}%"></i></div><h2>${esc(q.q)}</h2><div class="arena-opts">${q.o.map((v,k)=>`<button class="btn arena-opt" data-k="${k}">${esc(v)}</button>`).join('')}</div><div class="row between"><span class="mut sm">Очки: <b>${score}</b></span><span class="mut sm">Серия: <b>${streak}</b></span></div><div id="arena-feedback" aria-live="polite"></div></div>`;
+      $$('.arena-opt',stage()).forEach(b=>b.onclick=()=>answer(+b.dataset.k));
+    };
+    const answer=k=>{
+      if(locked)return;locked=true;
+      const q=bank[i],good=k===q.a;
+      if(good){correct++;streak++;score+=100+Math.min(100,(streak-1)*20);buzz(14)}
+      else{streak=0;buzz([45,25,45])}
+      $$('.arena-opt',stage()).forEach((b,j)=>{b.disabled=true;if(j===q.a)b.classList.add('good');else if(j===k)b.classList.add('bad')});
+      const f=$('#arena-feedback');if(f)f.innerHTML=`<p class="msg ${good?'ok':'err'}">${good?'Верно! +'+(100+Math.min(100,(streak-1)*20))+' очков':esc(q.e||'Неверно.')} </p>`;
+      gmLater(()=>{i++;paint()},650);
+    };
+    paint();
+    gmTimer(()=>{
+      seconds=Math.max(0,seconds-1);
+      const el=$('#arena-clock');if(el)el.textContent=seconds+' сек.';
+      if(seconds<=0)finish();
+    },1000);
+    gmKeys(e=>{if(locked)return;const k=+e.key;if(k>=1&&k<=4){const b=$$('.arena-opt',stage())[k-1];if(b)b.click()}});
+  }
+};
 
 /* ======================= 1. КОД-РАННЕР ======================= */
 /* настоящий код 1С — его надо ловить */
@@ -1966,9 +2068,10 @@ function rankUp(i){
 
 /* ---------- достижения ---------- */
 const GS=()=>{const s=STAT();return s.g||(s.g={})};
-const GR=id=>{const g=GS();return g[id]||(g[id]={best:0,plays:0})};
+const gameKey=id=>({architect:'build',debug:'boss'}[id]||id);
+const GR=id=>{const g=GS(),k=gameKey(id);return g[k]||(g[k]={best:0,plays:0})};
 /* чтение рекордов без создания пустых записей */
-const GP=id=>GS()[id]||{};
+const GP=id=>GS()[gameKey(id)]||{};
 const BADGES=[
   {id:'first',e:'🚀',t:'Первый шаг',d:'Сдай первый тест в курсе',ok:()=>doneCount()>=1},
   {id:'prac',e:'🛠️',t:'Практик',d:'Закрой первое практическое задание',ok:()=>LESSONS.some(x=>getP(x.l.id).task)},
@@ -1980,7 +2083,7 @@ const BADGES=[
   {id:'boss',e:'🏅',t:'Победитель багов',d:'Победи босса в «Босс-битве»',ok:()=>(GP('boss').won||0)>=1},
   {id:'build',e:'🧩',t:'Сборщик',d:'Набери 700 очков в «Собери код»',ok:()=>(GP('build').best||0)>=700},
   {id:'memo',e:'🃏',t:'Память как у сервера',d:'Набери 400 очков в «Мемори»',ok:()=>(GP('memo').best||0)>=400},
-  {id:'allg',e:'🎲',t:'Все игры',d:'Сыграй во все пять игр',ok:()=>GAMES.every(g=>(GP(g.id).plays||0)>0)},
+  {id:'allg',e:'🎲',t:'Все игры',d:'Сыграй во все игры',ok:()=>GAMES.every(g=>(GP(g.id).plays||0)>0)},
   {id:'code',e:'💻',t:'Кодер',d:'Сдай тест по урокам про код',ok:()=>LESSONS.some(x=>numOf(x.l.id)>=11&&passed(x.l.id))},
   {id:'xp500',e:'🏆',t:'500 опыта',d:'Набери 500 XP',ok:()=>STAT().xp>=500},
   {id:'arch',e:'👑',t:'Архитектор',d:'Дойди до высшего ранга',ok:()=>rankOf(STAT().xp).i>=RANKS.length-1}
@@ -2183,6 +2286,13 @@ const ACT={
     if(!u)return;if(!n)return toast('Имя не может быть пустым');
     u.name=n;save();chrome(UI.R);const h=$('.pf-top h1');if(h)h.textContent=n;toast('Готово, имя сохранено');
   },
+  'bio-save':()=>{
+    const u=user(),bio=($('#bio').value||'').trim();
+    if(!u)return;u.bio=bio.slice(0,120);save();toast('Описание профиля сохранено');
+  },
+  'avatar-clear':()=>{
+    const u=user();if(!u)return;delete u.avatar;save();render({quiet:true});toast('Фото профиля удалено');
+  },
   logout:()=>{DB.session=null;save();toast('Ты вышел из профиля');go('#/')},
   'reset-me':()=>confirmSheet('Сбросить прогресс?','Уроки, опыт и серия обнулятся. Вернуть их будет нельзя.','Сбросить',()=>{
     delete DB.progress[uid()];delete DB.stats[uid()];save();toast('Прогресс сброшен');chrome(UI.R);render({quiet:true});
@@ -2205,6 +2315,22 @@ const ACT={
     if(pw.length<6){$('#npwm').innerHTML='<div class="msg err">Пароль — не короче 6 символов.</div>';return}
     Object.assign(u,await mkCred(pw));delete u.pass;log('Смена пароля: '+u.login);save();closeSheet();toast('Пароль обновлён');
   },
+  'adm-xp':el=>{
+    const u=DB.users.find(x=>x.id===el.dataset.id);if(!u)return;
+    openSheet(`<h3>Опыт пользователя</h3><p class="mut">Задай новый баланс XP для «${esc(u.name)}».</p><div class="fld"><label for="adm-xp-value">XP (0–100 000)</label><input class="inp" id="adm-xp-value" type="number" min="0" max="100000" step="1" value="${(DB.stats[u.id]||{}).xp||0}"></div><button class="btn pri block" data-act="adm-xp-save" data-id="${esc(u.id)}">Сохранить XP</button>`);
+  },
+  'adm-xp-save':el=>{
+    const u=DB.users.find(x=>x.id===el.dataset.id),raw=$('#adm-xp-value').value,v=Number(raw);
+    if(!u)return;if(raw.trim()===''||!Number.isInteger(v)||v<0||v>100000)return toast('Введи целое число от 0 до 100 000.');
+    DB.stats[u.id]=DB.stats[u.id]||{};DB.stats[u.id].xp=v;log('Изменён XP: '+u.login+' — '+v);save();closeSheet();chrome(UI.R);$('#admbody').innerHTML=admBody();toast('Баланс XP обновлён');
+  },
+  'adm-reset-user':el=>{
+    const u=DB.users.find(x=>x.id===el.dataset.id);if(!u)return;
+    confirmSheet('Сбросить прогресс?','У пользователя «'+u.name+'» будут сброшены результаты уроков. Опыт и аккаунт останутся.','Сбросить',()=>{
+      delete DB.progress[u.id];log('Сброшен прогресс: '+u.login);save();$('#admbody').innerHTML=admBody();toast('Прогресс пользователя сброшен');
+    },true);
+  },
+  'adm-export-stats':()=>exportStats(),
   'adm-del':el=>{
     const u=DB.users.find(x=>x.id===el.dataset.id);if(!u)return;
     if(u.id===DB.session)return toast('Себя удалить нельзя');
@@ -2276,10 +2402,12 @@ document.addEventListener('input',e=>{
     const q=PL.qs[PL.i];q.st.val=t.value;
     const c=$('#pf [data-act=check]');if(c)c.disabled=!isReady(q);
   }else if(t.id==='dq'){UI.dq=t.value;$('#gl').innerHTML=dictList()}
+  else if(t.id==='adm-q'){UI.admQuery=t.value;$('#admusbody').innerHTML=admUsersHTML()}
 });
 document.addEventListener('change',e=>{
   const t=e.target,k=t.dataset&&t.dataset.chg;
-  if(k==='role'){
+  if(k==='avatar'&&t.files&&t.files[0]){setAvatar(t.files[0]);t.value=''}
+  else if(k==='role'){
     const u=DB.users.find(x=>x.id===t.dataset.id);if(!u)return;
     if(u.id===DB.session&&t.value!=='admin'){t.value='admin';return toast('Снять права с самого себя нельзя')}
     if(u.role==='admin'&&t.value!=='admin'&&DB.users.filter(x=>x.role==='admin').length<2){t.value='admin';return toast('Нужен хотя бы один администратор')}
