@@ -411,7 +411,7 @@ function unitsHTML(track){
     h+=`<section data-uc="${ui%8+1}"><div class="uh"><span class="ut">Блок ${bn}</span><div><h3>${esc(u.title)}</h3><small>${esc(u.desc)}</small></div><span class="cnt">${guest?u.lessons.length+' '+plural(u.lessons.length,'урок','урока','уроков'):dn+'/'+u.lessons.length}</span></div><ul class="ls">`;
     u.lessons.forEach(l=>{
       if(guest){
-        h+=`<li class="lr lock"><span class="lnode">${ic('lock')}</span><button class="lcard" data-act="authgate" data-to="#/lesson/${l.id}"><span><b>${esc(l.title)}</b><small>${esc(l.time)}</small></span></button></li>`;return;
+        h+=`<li class="lr"><span class="lnode">${ic('book')}</span><button class="lcard" data-act="go" data-to="#/lesson/${l.id}"><span><b>${esc(l.title)}</b><small>${esc(l.time)} · прочитать бесплатно</small></span></button></li>`;return;
       }
       const st=lstate(l.id),open=unlocked(l.id),isCur=cur&&cur.l.id===l.id;
       const cls=!open?'lock':passed(l.id)?'done':isCur?'cur':'';
@@ -469,6 +469,14 @@ function homeView(){
 function lessonView(id){
   const x=byId(id);if(!x)return notFound();
   const {l,u}=x;
+  if(!user()){
+    return `<a class="back" href="#/">${ic('left')}К курсу</a>
+      <div class="lh"><span class="chip">${esc(u.title)} · Бесплатный обзор</span><h1>${esc(l.title)}</h1>
+      <div class="meta"><span class="chip">${esc(l.time)}</span><span class="chip">${l.cards.length} ${plural(l.cards.length,'карточка','карточки','карточек')}</span></div></div>
+      ${l.simple?`<div class="note" style="margin-bottom:16px">${ic('bulb')}<div><b>Простыми словами</b><p>${inl(l.simple)}</p></div></div>`:''}
+      <div class="lesson-preview">${l.cards.map((c,i)=>`<article class="card edge"><span class="chip">${i+1} / ${l.cards.length}</span><h2>${esc(c.t)}</h2>${c.x?`<div class="rich">${inl(c.x)}</div>`:''}${c.code?codeBlock(c.code):''}${c.x2?`<div class="rich">${inl(c.x2)}</div>`:''}${c.s?`<div class="note">${ic('bulb')}<div><b>Проще запомнить</b><p>${inl(c.s)}</p></div></div>`:''}</article>`).join('')}</div>
+      <div class="card guest-note"><div style="flex:1"><b>Хочешь пройти тест или практику?</b><p class="mut sm">Создай бесплатный профиль — тренажёр и игры станут доступны.</p></div><a class="btn pri" href="#/auth" style="text-decoration:none">Войти или зарегистрироваться</a></div>`;
+  }
   if(!unlocked(id))return `<a class="back" href="#/">${ic('left')}К курсу</a><div class="empty-note">${ic('lock')}<br><br><b>${esc(l.title)}</b><br>${esc(lockReason(id))}</div>`;
   const p=getP(id),st=lstate(id),adm=isAdmin();
   const canTest=p.theory||adm,canTask=p.pass||adm;
@@ -669,6 +677,13 @@ const newTest=x=>({mode:'test',id:x.l.id,x,qs:x.l.test.map(prepQ),i:0,hearts:3,r
 function playEntry(R){
   const x=byId(R.a);
   if(!x||(R.b!=='theory'&&R.b!=='test'))return notFound();
+  if(!user()&&R.b==='test'){
+    UI.afterAuth='#/play/'+encodeURIComponent(R.a)+'/test';
+    UI.authWhy='Тесты открываются после входа.';
+    UI.authTab='in';
+    location.replace('#/auth');
+    return '';
+  }
   if(!unlocked(x.l.id))return `<a class="back" href="#/">${ic('left')}К курсу</a><div class="empty-note">${ic('lock')}<br><br>${esc(lockReason(x.l.id))}</div>`;
   if(!PL||PL.id!==x.l.id||PL.mode!==R.b)PL=R.b==='theory'?newTheory(x):newTest(x);
   const th=PL.mode==='theory',n=th?PL.n:PL.qs.length;
@@ -1053,7 +1068,12 @@ function introDraw(c,W,H,dpr,t){
   }
 }
 function introHTML(greet){
-  return `<canvas class="in-cv"></canvas>${greet?`<div class="in-hi">${greet}</div>`:''}`;
+  return `<div class="stream-stage" aria-label="1С Квест">
+    <div class="stream-glow"></div>
+    <div class="stream-mark"><span class="stream-ribbon r1"></span><span class="stream-ribbon r2"></span><span class="stream-ribbon r3"></span><b>1С</b></div>
+    <div class="stream-name">КВЕСТ</div>
+    ${greet?`<div class="in-hi">${greet}</div>`:''}
+  </div>`;
 }
 let introEl=null;
 function introPlay(o={}){
@@ -1063,26 +1083,10 @@ function introPlay(o={}){
   el.className='intro go';el.style.opacity='';el.innerHTML=introHTML(o.greet?esc(o.greet):'');
   el.style.display='block';introEl=el;
   if(o.sound)soundIntro();
-  const cv=el.querySelector('canvas'),ctx=cv.getContext('2d');
-  const dpr=Math.min(1.35,window.devicePixelRatio||1),W=window.innerWidth,H=window.innerHeight;
-  cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);cv.style.width=W+'px';cv.style.height=H+'px';
-  let fin=false,t0=null,raf=0,lastFrame=0,finishTimer=0;
-  const done=()=>{if(fin)return;fin=true;cancelAnimationFrame(raf);clearTimeout(finishTimer);el.classList.remove('go');el.innerHTML='';el.style.display='none';el.style.opacity='';el.onclick=null;if(o.after)o.after()};
-  const frame=ts=>{
-    if(fin)return;
-    if(document.hidden){raf=requestAnimationFrame(frame);return}
-    if(ts-lastFrame<30){raf=requestAnimationFrame(frame);return}
-    lastFrame=ts;
-    if(t0===null)t0=ts;
-    const t=(ts-t0)/1000;
-    introDraw(ctx,W,H,dpr,t);
-    if(t>IN_T-.5)el.style.opacity=String(Math.max(0,1-(t-(IN_T-.5))/.5));
-    if(t>=IN_T){done();return}
-    raf=requestAnimationFrame(frame);
-  };
-  raf=requestAnimationFrame(frame);
+  let fin=false,finishTimer=0;
+  const done=()=>{if(fin)return;fin=true;clearTimeout(finishTimer);el.classList.remove('go');el.innerHTML='';el.style.display='none';el.style.opacity='';el.onclick=null;if(o.after)o.after()};
   el.onclick=done;
-  finishTimer=setTimeout(done,IN_T*1000+900);
+  finishTimer=setTimeout(done,2100);
   return true;
 }
 
@@ -1092,10 +1096,10 @@ function introPlay(o={}){
    ===================================================== */
 const GAMES=[
   {id:'word',e:'🔤',t:'Слово дня 1С',tag:'Слова',d:'Одно слово в день. Угадай термин 1С за 6 попыток по подсказке.',c:'#16794A'},
-  {id:'runner',e:'🏃',t:'Код-раннер',tag:'Реакция',d:'Беги по трём дорожкам: лови настоящий код 1С и уворачивайся от чужого синтаксиса.',c:'#2B4BDB'},
-  {id:'boss',e:'🐛',t:'Босс-битва: Баг-монстр',tag:'Знания',d:'Отвечай на вопросы из уроков и бей босса. Ошибёшься — он ударит в ответ.',c:'#D6291F'},
-  {id:'build',e:'🧩',t:'Собери код',tag:'Логика',d:'Собери строку кода или запроса из кусочков. Лишние кусочки — ловушки.',c:'#E07B16'},
-  {id:'memo',e:'🃏',t:'Мемори: термин — смысл',tag:'Память',d:'Переворачивай карточки и находи пары: термин и его значение.',c:'#7A5CE0'}
+  {id:'architect',e:'🏗️',t:'Архитектор базы',tag:'Логика',d:'Собери верную структуру справочника, документа и таблицы по требованиям задачи.',c:'#E07B16'},
+  {id:'runner',e:'⚡',t:'Скорость платформы',tag:'Реакция',d:'Реагируй на команды и собирай правильный синтаксис в реальном времени.',c:'#2B4BDB'},
+  {id:'debug',e:'🐞',t:'Отладочная дуэль',tag:'Знания',d:'Находи баги быстрее соперника и удерживайся в программе до финала.',c:'#D6291F'},
+  {id:'memo',e:'🃏',t:'Карта конфигурации',tag:'Память',d:'Найди пары «объект — назначение» и собери карту учебной базы.',c:'#7A5CE0'}
 ];
 const gameDef=id=>GAMES.find(g=>g.id===id);
 const GM={t:[],kd:null,raf:0,off:[]};
@@ -1115,7 +1119,7 @@ const DBG=()=>!!window.__GMDEBUG;
 const hearts3=(n,total=3)=>Array.from({length:total},(_,k)=>`<span class="hrt ${k<n?'':'off'}">${heartSvg}</span>`).join('');
 const retrig=(el,cls)=>{if(!el)return;el.classList.remove(cls);void el.offsetWidth;el.classList.add(cls)};
 const GAME_START={};
-function gameMount(id){gameStop();if(GAME_START[id])GAME_START[id]()}
+function gameMount(id){gameStop();const alias={architect:'build',debug:'boss'}[id]||id;if(GAME_START[alias])GAME_START[alias]()}
 
 function gamesView(){
   const s=STAT(),used=(s.gx&&s.gx.d===today())?s.gx.n:0,left=Math.max(0,GXP_CAP-used),pc=Math.round(used/GXP_CAP*100);
@@ -2033,8 +2037,8 @@ window.addEventListener('hashchange',()=>{
   if(n>=2&&hist[n-2]===h){hist.pop();navDir='back'}else{hist.push(h);if(hist.length>60)hist.shift();navDir='fwd'}
   render();
 });
-const GUEST_OK={home:1,auth:1};
-const GATE_WHY={lesson:'Уроки открываются после входа.',play:'Уроки открываются после входа.',sim:'Тренажёр открывается после входа.',games:'Игры открываются после входа.',dict:'Словарь открывается после входа.',me:'Профиль появится после входа.',admin:'Админ-панель — только для администратора.'};
+const GUEST_OK={home:1,lesson:1,play:1,dict:1,auth:1};
+const GATE_WHY={lesson:'Уроки открываются после входа.',play:'Тесты и практика открываются после входа.',sim:'Тренажёр открывается после входа.',games:'Игры открываются после входа.',dict:'Словарь доступен бесплатно.',me:'Профиль появится после входа.',admin:'Админ-панель — только для администратора.'};
 function ghostOut(old,dir,tab){
   try{
     const r=old.getBoundingClientRect(),g=old.cloneNode(true);

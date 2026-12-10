@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>1С:Предприятие — Эмулятор</title>
+<link rel="icon" href="apple-touch-icon.png" type="image/png">
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;padding:0;height:100%}
@@ -409,8 +410,8 @@ input.num{text-align:right}
 .narrow .tbtn{max-width:130px;padding:0 8px}
 .narrow .tclock{display:none}
 .short #taskbar{height:calc(24px + env(safe-area-inset-bottom,0px))}
-.narrow #taskbar{padding-right:80px}
-.short #taskbar{padding-right:80px}
+.narrow #taskbar{padding-right:env(safe-area-inset-right,0px)}
+.short #taskbar{padding-right:env(safe-area-inset-right,0px)}
 .short .tbtn span{display:none}
 .short .tbtn{padding:0 8px}
 .short .acap{height:22px}
