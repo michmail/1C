@@ -1,0 +1,2292 @@
+/* =====================================================
+   app.js — движок сайта «1С Квест».
+   Маршруты, уроки, жизни, тесты, практика в эмуляторе, профиль, вход, админка.
+   Содержимое уроков лежит в course.js. Эмулятор (trainer.html / trainer.js) не затрагивается.
+
+   Важно: вход и админка работают только в браузере (localStorage). Это учебная защита,
+   настоящая появится вместе с сервером.
+   ===================================================== */
+(()=>{'use strict';
+
+/* ---------- мелочи ---------- */
+const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const LS={
+  get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},
+  set(k,v){try{localStorage.setItem(k,JSON.stringify(v));return true}catch(e){return false}},
+  del(k){try{localStorage.removeItem(k)}catch(e){}}
+};
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+const pick=a=>a[Math.random()*a.length|0];
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const plural=(n,a,b,c)=>{n=Math.abs(n)%100;const m=n%10;return n>10&&n<20?c:m>1&&m<5?b:m===1?a:c};
+const dayKey=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const today=()=>dayKey(Date.now());
+
+/* ---------- иконки ---------- */
+const IC={
+  route:'<circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.5 18H15a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h6.5"/>',
+  monitor:'<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
+  book:'<path d="M12 6c-2-1.5-5-2-8-2v14c3 0 6 .5 8 2 2-1.5 5-2 8-2V4c-3 0-6 .5-8 2z"/><path d="M12 6v14"/>',
+  user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.5-6 8-6s8 2 8 6"/>',
+  shield:'<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/>',
+  flame:'<path d="M12 3c1 4 5 5.5 5 10a5 5 0 0 1-10 0c0-2 1-3 2-4 .3 1.2 1 2 2 2 0-3-.5-5 1-8z"/>',
+  bolt:'<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
+  x:'<path d="M6 6l12 12M18 6 6 18"/>',
+  left:'<path d="M15 5l-7 7 7 7"/>',
+  right:'<path d="M9 5l7 7-7 7"/>',
+  check:'<path d="M5 12.5l4.5 4.5L19 7"/>',
+  lock:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  play:'<path d="M7 4v16l13-8z"/>',
+  search:'<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4-4"/>',
+  bulb:'<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.8.8 1 1.5 1 2.5h6c0-1 .2-1.7 1-2.5A6 6 0 0 0 12 3z"/>',
+  max:'<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
+  min:'<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>',
+  refresh:'<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>',
+  trash:'<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+  phone:'<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
+  test:'<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/>',
+  code:'<path d="M5 7l5 5-5 5M12 18h7"/>',
+  logout:'<path d="M9 4H5v16h4M16 8l4 4-4 4M20 12H9"/>',
+  login:'<path d="M15 4h4v16h-4M8 8l-4 4 4 4M4 12h11"/>',
+  star:'<path d="M12 3l2.7 5.8 6.3.8-4.6 4.4 1.2 6.3L12 17.2 6.4 20.3l1.2-6.3L3 9.6l6.3-.8z"/>',
+  info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>',
+  dot:'<circle cx="12" cy="12" r="3.5"/>',
+  down:'<path d="M12 4v12M6 11l6 6 6-6M5 21h14"/>',
+  up:'<path d="M12 20V8M6 13l6-6 6 6M5 3h14"/>',
+  gamepad:'<rect x="2.5" y="7" width="19" height="11" rx="5.5"/><path d="M8 10.5v4M6 12.5h4M16 11.5h.01M18.2 13.5h.01"/>'
+};
+const ic=(n,cls='')=>`<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${IC[n]||''}</svg>`;
+const heartSvg='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z"/></svg>';
+
+/* ---------- настройки оформления ---------- */
+const PREF=Object.assign({mode:'system',acc:'yellow',paper:'grid',motion:'on',sound:true,emo:'🦉',avc:'#FFD800'},LS.get('r1c_prefs',{}));
+const savePref=()=>LS.set('r1c_prefs',PREF);
+const calm=()=>PREF.motion==='off'||(window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches);
+function applyPref(){
+  const h=document.documentElement;
+  const dark=PREF.mode==='dark'||(PREF.mode==='system'&&matchMedia('(prefers-color-scheme:dark)').matches);
+  h.dataset.mode=dark?'dark':'light'; h.dataset.acc=PREF.acc; h.dataset.paper=PREF.paper;
+  if(PREF.motion==='off')h.dataset.motion='off'; else delete h.dataset.motion;
+  const m=$('meta[name=theme-color]'); if(m)m.content=dark?'#0E1017':'#F5F5EF';
+}
+try{matchMedia('(prefers-color-scheme:dark)').addEventListener('change',()=>{if(PREF.mode==='system')applyPref()})}catch(e){}
+
+/* ---------- база в браузере ---------- */
+let DB=null;
+const blankDB=()=>({v:2,users:[],session:null,logs:[],progress:{},stats:{},subs:[],checks:[],adminOpenAll:false,config:{}});
+const save=()=>LS.set('r1c_db',DB);
+function log(m){DB.logs.unshift({t:Date.now(),msg:m});if(DB.logs.length>300)DB.logs.length=300;save()}
+const user=()=>DB.users.find(u=>u.id===DB.session)||null;
+const isAdmin=()=>{const u=user();return !!u&&u.role==='admin'};
+const uid=()=>DB.session||'guest';
+
+/* пароли: PBKDF2 (если браузер умеет), иначе запасной простой хеш */
+const enc=new TextEncoder();
+const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
+function c53(str,seed=0){
+  let h1=0xdeadbeef^seed,h2=0x41c6ce57^seed;
+  for(let i=0,ch;i<str.length;i++){ch=str.charCodeAt(i);h1=Math.imul(h1^ch,2654435761);h2=Math.imul(h2^ch,1597334677)}
+  h1=Math.imul(h1^(h1>>>16),2246822507)^Math.imul(h2^(h2>>>13),3266489909);
+  h2=Math.imul(h2^(h2>>>16),2246822507)^Math.imul(h1^(h1>>>13),3266489909);
+  return (4294967296*(2097151&h2)+(h1>>>0)).toString(16);
+}
+const canPb=()=>!!(window.crypto&&crypto.subtle);
+async function hashPw(pw,salt,alg){
+  if(alg==='pbkdf2'&&canPb()){
+    const k=await crypto.subtle.importKey('raw',enc.encode(pw),'PBKDF2',false,['deriveBits']);
+    const bits=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:enc.encode(salt),iterations:120000},k,256);
+    return hex(bits);
+  }
+  return c53(salt+'|'+pw)+c53(pw+'|'+salt,7);
+}
+async function mkCred(pw){
+  const salt=Math.random().toString(36).slice(2)+Date.now().toString(36);
+  const alg=canPb()?'pbkdf2':'c53';
+  return {salt,alg,hash:await hashPw(pw,salt,alg)};
+}
+
+async function initDB(){
+  let d=LS.get('r1c_db',null);
+  if(!d||!Array.isArray(d.users))d=blankDB();
+  d.progress=d.progress||{};d.stats=d.stats||{};d.logs=d.logs||[];d.subs=d.subs||[];d.checks=d.checks||[];
+  DB=d;
+  /* старый прогресс: «тест пройден» считался по 4–5 верным ответам */
+  for(const k in d.progress)for(const l in d.progress[k]){
+    const p=d.progress[k][l];
+    if(p.pass===undefined&&p.test&&(p.score||0)>=4){p.pass=true;p.best=100}
+  }
+  /* админ по умолчанию и перевод старых паролей из открытого вида в хеш */
+  if(!d.users.some(u=>u.login==='admin'))d.users.push({id:'admin',name:'Администратор',login:'admin',pass:'admin1c',role:'admin',created:Date.now()});
+  for(const u of d.users){
+    if(typeof u.pass==='string'&&!u.hash){Object.assign(u,await mkCred(u.pass));delete u.pass}
+  }
+  if(!d.users.some(u=>u.id===d.session))d.session=null;
+  save();
+}
+
+/* ---------- прогресс, опыт, серия ---------- */
+const PRG=()=>DB.progress[uid()]||(DB.progress[uid()]={});
+const getP=id=>(DB.progress[uid()]||{})[id]||{};
+function setP(id,patch){const m=PRG();m[id]=Object.assign(m[id]||{},patch);save()}
+const passed=id=>!!getP(id).pass;
+const STAT=()=>DB.stats[uid()]||(DB.stats[uid()]={xp:0,streak:0,last:'',days:{}});
+const addXP=n=>{
+  const s=STAT(),r0=rankOf(s.xp).i,t=today();
+  s.xp+=n;s.xd=s.xd||{};s.xd[t]=(s.xd[t]||0)+n;
+  const ks=Object.keys(s.xd).sort();while(ks.length>20)delete s.xd[ks.shift()];
+  save();
+  const r1=rankOf(s.xp).i;
+  if(r1>r0)setTimeout(()=>rankUp(r1),500);
+  checkBadges();
+};
+function step(n=1){
+  const s=STAT(),t=today();
+  if(s.last!==t){s.streak=s.last===dayKey(Date.now()-864e5)?s.streak+1:1;s.last=t}
+  s.days[t]=(s.days[t]||0)+n;
+  const keys=Object.keys(s.days).sort();while(keys.length>45)delete s.days[keys.shift()];
+  save();checkBadges();
+}
+const stepsToday=()=>(STAT().days||{})[today()]||0;
+function streakNow(){const s=STAT();return (s.last===today()||s.last===dayKey(Date.now()-864e5))?s.streak:0}
+const RANKS=[[0,'Стажёр'],[80,'Практикант'],[200,'Помощник программиста'],[400,'Программист'],[700,'Старший программист'],[1100,'Архитектор']];
+function rankOf(xp){
+  let i=0;RANKS.forEach((r,k)=>{if(xp>=r[0])i=k});
+  const nx=RANKS[i+1];
+  return {name:RANKS[i][1],i,next:nx?nx[0]:null,nextName:nx?nx[1]:'',from:RANKS[i][0],pct:nx?Math.round((xp-RANKS[i][0])/(nx[0]-RANKS[i][0])*100):100};
+}
+function mergeGuest(toId){
+  const g=DB.progress.guest;
+  if(g){
+    const t=DB.progress[toId]||(DB.progress[toId]={});
+    for(const l in g){
+      const a=t[l]||(t[l]={}),b=g[l];
+      ['theory','pass','task','test'].forEach(f=>{if(b[f])a[f]=true});
+      a.best=Math.max(a.best||0,b.best||0);a.tries=(a.tries||0)+(b.tries||0);
+    }
+    delete DB.progress.guest;
+  }
+  const gs=DB.stats.guest;
+  if(gs){
+    const s=DB.stats[toId]||(DB.stats[toId]={xp:0,streak:0,last:'',days:{}});
+    s.xp+=gs.xp||0;
+    for(const d in gs.days||{})s.days[d]=(s.days[d]||0)+gs.days[d];
+    if((gs.last||'')>(s.last||'')){s.last=gs.last;s.streak=Math.max(s.streak,gs.streak||0)}
+    delete DB.stats.guest;
+  }
+}
+
+/* ---------- устройство курса ---------- */
+const LESSONS=COURSE.flatMap((u,ui)=>u.lessons.map(l=>({l,u,ui})));
+const byId=id=>LESSONS.find(x=>x.l.id===id);
+const numOf=id=>LESSONS.findIndex(x=>x.l.id===id)+1;
+const trackLessons=t=>LESSONS.filter(x=>x.u.track===t);
+const trackDef=t=>TRACKS.find(x=>x.id===t);
+const bypass=()=>isAdmin()||!!DB.adminOpenAll;
+function trackOpen(t){const tr=trackDef(t);return bypass()||!tr.after||passed(tr.after)}
+function unlocked(id){
+  if(bypass())return true;
+  const x=byId(id);if(!x)return false;
+  if(!trackOpen(x.u.track))return false;
+  if(x.l.req&&!x.l.req.every(passed))return false;
+  const tl=trackLessons(x.u.track),k=tl.findIndex(y=>y.l.id===id);
+  return k===0||passed(tl[k-1].l.id);
+}
+function lockReason(id){
+  const x=byId(id);if(!x)return '';
+  const tr=trackDef(x.u.track);
+  if(tr.after&&!passed(tr.after))return 'Откроется после урока «'+byId(tr.after).l.title+'»';
+  const need=(x.l.req||[]).find(r=>!passed(r));
+  if(need)return 'Сначала пройди урок «'+byId(need).l.title+'»';
+  const tl=trackLessons(x.u.track),k=tl.findIndex(y=>y.l.id===id);
+  return k>0?'Сначала пройди урок «'+tl[k-1].l.title+'»':'';
+}
+function lstate(id){
+  const p=getP(id);
+  if(p.pass&&p.task)return {k:'closed',label:'Закрыт',cls:'done'};
+  if(p.pass)return {k:'posted',label:'Проведён',cls:'done'};
+  if(p.theory||p.tries)return {k:'saved',label:'Записан',cls:'draft'};
+  return {k:'new',label:'Новый',cls:''};
+}
+function currentLesson(){
+  for(const tr of TRACKS){
+    if(!trackOpen(tr.id))continue;
+    const x=trackLessons(tr.id).find(y=>unlocked(y.l.id)&&!passed(y.l.id));
+    if(x)return x;
+  }
+  return null;
+}
+function nextAfter(id){
+  const x=byId(id),tl=trackLessons(x.u.track),k=tl.findIndex(y=>y.l.id===id);
+  return tl[k+1]||null;
+}
+const doneCount=()=>LESSONS.filter(x=>passed(x.l.id)).length;
+
+/* ---------- мини-разметка текста ---------- */
+const KW=new Set(('процедура конецпроцедуры функция конецфункции если тогда иначеесли иначе конецесли для каждого из по цикл конеццикла пока возврат перем экспорт знач попытка исключение конецпопытки вызватьисключение новый и или не истина ложь неопределено null прервать продолжить').split(' '));
+function hl(line){
+  const re=/(\/\/.*$)|("(?:[^"]|"")*"?)|('[0-9]{4,14}')|(&[А-Яа-яЁёA-Za-z]+)|([А-Яа-яЁёA-Za-z_][А-Яа-яЁёA-Za-z_0-9]*)|(\d+(?:\.\d+)?)/g;
+  let out='',last=0,m;
+  while((m=re.exec(line))){
+    out+=esc(line.slice(last,m.index));last=re.lastIndex;
+    const s=esc(m[0]);
+    if(m[1])out+=`<span class="c">${s}</span>`;
+    else if(m[2])out+=`<span class="s">${s}</span>`;
+    else if(m[3])out+=`<span class="n">${s}</span>`;
+    else if(m[4])out+=`<span class="d">${s}</span>`;
+    else if(m[5])out+=KW.has(m[5].toLowerCase().replace(/ё/g,'е'))?`<span class="k">${s}</span>`:s;
+    else out+=`<span class="n">${s}</span>`;
+  }
+  return out+esc(line.slice(last));
+}
+const codeBlock=(code,cls='')=>`<div class="code ${cls}">${String(code).replace(/\n+$/,'').split('\n').map((l,i)=>`<span class="l" data-i="${i}">${hl(l)||'&#8203;'}</span>`).join('')}</div>`;
+
+/* термины словаря подсвечиваются сами (первое упоминание на карточке) */
+const TERMS=GLOSSARY.map((g,i)=>{
+  const stem=w=>{const l=w.length;return w.slice(0,l>=8?l-2:l>=5?l-1:l)};
+  const src=g.t.toLowerCase().split(/\s+/).map(w=>stem(w).replace(/[.*+?^${}()|[\]\\]/g,'\\$&').replace(/е/g,'[её]')).join('\\s+');
+  return {i,re:new RegExp('(^|[^А-Яа-яЁёA-Za-z0-9_])('+src+'[а-яё]{0,5})(?![А-Яа-яЁёA-Za-z0-9_])','i')};
+});
+function linkTerms(s,used){
+  const hits=[];
+  TERMS.forEach(t=>{
+    if(used.has(t.i))return;
+    const m=t.re.exec(s);
+    if(m)hits.push({i:t.i,at:m.index+m[1].length,len:m[2].length,txt:m[2]});
+  });
+  hits.sort((a,b)=>a.at-b.at||b.len-a.len);
+  let out='',pos=0;
+  for(const h of hits){
+    if(h.at<pos)continue;
+    used.add(h.i);
+    out+=esc(s.slice(pos,h.at))+`<button class="term" data-act="term" data-i="${h.i}">${esc(h.txt)}</button>`;
+    pos=h.at+h.len;
+  }
+  return out+esc(s.slice(pos));
+}
+const txt=(s,used)=>used?linkTerms(s,used):esc(s);
+function inl(s,used){
+  return String(s==null?'':s).split(/(`[^`]+`|\*\*[^*]+\*\*)/).map(p=>{
+    if(!p)return '';
+    if(p[0]==='`'&&p.length>2)return `<code class="i">${esc(p.slice(1,-1))}</code>`;
+    if(p.startsWith('**')&&p.length>4)return `<b>${txt(p.slice(2,-2),used)}</b>`;
+    return txt(p,used);
+  }).join('').replace(/\n/g,'<br>');
+}
+function rich(src,used){
+  const out=[];
+  String(src||'').split(/```(?:[a-zа-я0-9]*)\n?([\s\S]*?)```/).forEach((seg,k)=>{
+    if(k%2){out.push(codeBlock(seg));return}
+    seg.split(/\n{2,}/).forEach(par=>{
+      par=par.replace(/^\n+|\n+$/g,'');if(!par.trim())return;
+      let buf=[],list=[];
+      const flushP=()=>{if(buf.length){out.push(`<p>${inl(buf.join('\n'),used)}</p>`);buf=[]}};
+      const flushL=()=>{if(list.length){out.push(`<ul>${list.map(x=>`<li>${inl(x,used)}</li>`).join('')}</ul>`);list=[]}};
+      par.split('\n').forEach(l=>{
+        if(/^\s*•\s/.test(l)){flushP();list.push(l.replace(/^\s*•\s/,''))}
+        else{flushL();buf.push(l)}
+      });
+      flushP();flushL();
+    });
+  });
+  return out.join('');
+}
+
+/* ---------- окно снизу, подсказка, конфетти ---------- */
+let sheetCb=null;
+function openSheet(html,cb){
+  const s=$('#sheet');$('.box',s).innerHTML='<div class="grab"></div>'+html;
+  s.classList.add('open');s.setAttribute('aria-hidden','false');sheetCb=cb||null;
+  setTimeout(()=>{const f=$('.box input',s);if(f)f.focus()},350);
+}
+function closeSheet(){const s=$('#sheet');s.classList.remove('open');s.setAttribute('aria-hidden','true');sheetCb=null}
+function confirmSheet(title,text,okLabel,fn,danger){
+  openSheet(`<h3>${esc(title)}</h3><p class="mut">${esc(text)}</p><div class="stack"><button class="btn ${danger?'red':'pri'} block" data-act="sheet-ok">${esc(okLabel)}</button><button class="btn ghost block" data-act="sheet-close">Отмена</button></div>`,fn);
+}
+let toastT;
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),2800)}
+function confetti(x,y,n=46){
+  if(calm())return;
+  const cols=['#FFD800','#D6291F','#2B4BDB','#16794A','#F29A2E','#8566E8'];
+  for(let i=0;i<n;i++){
+    const b=document.createElement('i');b.className='bit';b.style.background=cols[i%cols.length];
+    document.body.appendChild(b);
+    const a=Math.random()*Math.PI*2,v=110+Math.random()*250,dx=Math.cos(a)*v,dy=Math.sin(a)*v-170;
+    const an=b.animate([
+      {transform:`translate(${x}px,${y}px) rotate(0deg)`,opacity:1},
+      {transform:`translate(${x+dx}px,${y+dy+430}px) rotate(${Math.random()*720-360}deg)`,opacity:0}
+    ],{duration:1100+Math.random()*700,easing:'cubic-bezier(.2,.7,.3,1)'});
+    an.onfinish=()=>b.remove();
+  }
+}
+
+/* =====================================================
+   Каркас, маршруты и экраны (кроме занятия и тренажёра)
+   ===================================================== */
+const UI={afterAuth:null,authWhy:'',track:LS.get('r1c_track','cfg'),dq:'',dg:'all',admTab:'over',authTab:'in',R:null};
+if(!TRACKS.some(t=>t.id===UI.track))UI.track='cfg';
+const ava=(sz='')=>`<span class="ava ${sz}" data-me style="--av:${PREF.avc}">${PREF.emo}</span>`;
+const notFound=()=>`<div class="empty-note">Такой страницы нет.<br><br><a class="btn pri" href="#/">На главную</a></div>`;
+
+function parse(){
+  const h=(location.hash||'#/').replace(/^#\/?/,'');
+  const [path,qs]=h.split('?');
+  const p=path.split('/').filter(Boolean).map(decodeURIComponent);
+  return {name:p[0]||'home',a:p[1]||'',b:p[2]||'',q:new URLSearchParams(qs||'')};
+}
+function go(to){
+  const cur=location.hash||'#/';
+  if(cur===to||(to==='#/'&&cur==='#')){render();return}
+  location.hash=to;
+}
+
+/* ---------- меню: слева как во ВКонтакте на ПК, внизу как в Telegram на телефоне ---------- */
+let navSig='';
+const NAV=[{r:'home',t:'Курс',i:'route'},{r:'sim',t:'Тренажёр',i:'monitor'},{r:'games',t:'Игры',i:'gamepad'},{r:'dict',t:'Словарь',i:'book'},{r:'me',t:'Профиль',i:'user'}];
+const TAB_IX={home:0,lesson:0,play:0,sim:1,games:2,dict:3,me:4,auth:4,admin:5};
+/* красный счётчик, как у непрочитанных в Telegram */
+function navBadge(r){
+  if(!user()||r!=='games')return 0;
+  try{const s=STAT();return s.qd===today()?0:questList().filter(q=>q.v<q.n).length}catch(e){return 0}
+}
+function chrome(R){
+  const u=user(),s=STAT(),rk=rankOf(s.xp),guest=!u;
+  const items=NAV.slice();
+  if(isAdmin())items.push({r:'admin',t:'Админ',i:'shield'});
+  const act=({home:'home',lesson:'home',play:'home',sim:'sim',games:'games',dict:'dict',me:'me',auth:'me',admin:'admin'})[R.name]||'home';
+  const idx=Math.max(0,items.findIndex(x=>x.r===act));
+  const href=r=>r==='home'?'#/':'#/'+r;
+  const cell=(x,cls)=>`<a ${cls?`class="${cls}" `:''}href="${href(x.r)}" data-r="${x.r}"><span class="ti">${ic(x.i)}<b class="bd" hidden></b><span class="lkb">${ic('lock')}</span></span><span class="tl">${x.t}</span></a>`;
+  const sig=items.map(x=>x.r).join();
+  const tb=$('#tabbar');
+  if(sig!==navSig){navSig=sig;tb.innerHTML='<i class="tab-ind"></i>'+items.map(x=>cell(x)).join('')}
+  tb.style.setProperty('--n',items.length);tb.style.setProperty('--i',idx);
+  const sd=$('#side');
+  if(sd.dataset.sig!==sig){
+    sd.dataset.sig=sig;
+    sd.innerHTML=`<a class="brand" href="#/" style="text-decoration:none;color:inherit"><span class="tile">1С</span>Квест</a><nav class="nav-list" id="navlist"><i class="nav-ind"></i>${items.map(x=>cell(x,'nav-i')).join('')}</nav><div class="nav-sp"></div><div class="side-foot"></div>`;
+  }
+  $('#navlist').style.setProperty('--i',idx);
+  $$('a[data-r]',tb).concat($$('a[data-r]',sd)).forEach(a=>{
+    const r=a.dataset.r,n=navBadge(r),bd=$('.bd',a);
+    a.classList.toggle('on',r===act);
+    a.classList.toggle('lk',guest&&!GUEST_OK[r]);
+    if(bd){bd.hidden=!n;if(n)bd.textContent=n>99?'99+':n}
+  });
+  $('.side-foot',sd).innerHTML=
+    (guest?'':`<div class="row" style="gap:8px;margin-bottom:10px"><span class="pill flame">${ic('flame')}${streakNow()}</span><span class="pill">${ic('bolt')}${s.xp} XP</span></div>`)+
+    (u?`<a class="me-card" href="#/me">${ava('sm')}<span><b>${esc(u.name)}</b><small>${esc(rk.name)}</small></span></a>`
+      :`<a class="btn pri block" href="#/auth" style="text-decoration:none">Войти</a>`);
+  $('#top').innerHTML=
+    `<a class="brand" href="#/" style="text-decoration:none;color:inherit"><span class="tile">1С</span>Квест</a>`+
+    `<div class="top-r">`+(guest?`<a class="pill login" href="#/auth" style="text-decoration:none;color:inherit">${ic('login')}Войти</a>`
+      :`<span class="pill flame">${ic('flame')}${streakNow()}</span><span class="pill">${ic('bolt')}${s.xp}</span>`)+`</div>`;
+}
+/* подчёркивание под активной вкладкой, как у папок в Telegram */
+function tabsInd(root){
+  $$('.tabs-row',root||document).forEach(r=>{
+    const on=$('button.on',r);if(!on)return;
+    r.style.setProperty('--x',on.offsetLeft+'px');r.style.setProperty('--w',on.offsetWidth+'px');
+  });
+}
+const refreshAva=()=>$$('.ava[data-me]').forEach(a=>{a.style.setProperty('--av',PREF.avc);a.textContent=PREF.emo});
+
+/* ---------- главная ---------- */
+function ringHTML(done,goal){
+  const C=+(2*Math.PI*33).toFixed(1);
+  return `<div class="ring" title="Шагов сегодня: ${done} из ${goal}"><svg viewBox="0 0 76 76"><circle class="bg" cx="38" cy="38" r="33"/><circle class="fg" cx="38" cy="38" r="33" stroke-dasharray="${C}" stroke-dashoffset="${C}" data-off="${(C*(1-done/goal)).toFixed(1)}"/></svg><span>${done}<small>из ${goal}</small></span></div>`;
+}
+function trackSeg(){
+  const i=TRACKS.findIndex(t=>t.id===UI.track);
+  return `<div class="seg2" id="trackseg" style="--n:${TRACKS.length};--i:${i}"><i class="thumb"></i>${TRACKS.map(t=>`<button data-act="track" data-t="${t.id}" class="${t.id===UI.track?'on':''}">${esc(t.title)}${(!user()||trackOpen(t.id))?'':' '+ic('lock')}</button>`).join('')}</div>`;
+}
+function unitsHTML(track){
+  const tr=trackDef(track),guest=!user(),cur=guest?null:currentLesson();
+  let h='';
+  if(!guest&&!trackOpen(track))h+=`<div class="empty-note">${ic('lock')}<br>Этот раздел откроется после урока «${esc(byId(tr.after).l.title)}»</div>`;
+  COURSE.forEach((u,ui)=>{
+    if(u.track!==track)return;
+    const bn=COURSE.filter(x=>x.track===track).indexOf(u)+1;
+    const dn=guest?0:u.lessons.filter(l=>passed(l.id)).length;
+    h+=`<section data-uc="${ui%8+1}"><div class="uh"><span class="ut">Блок ${bn}</span><div><h3>${esc(u.title)}</h3><small>${esc(u.desc)}</small></div><span class="cnt">${guest?u.lessons.length+' '+plural(u.lessons.length,'урок','урока','уроков'):dn+'/'+u.lessons.length}</span></div><ul class="ls">`;
+    u.lessons.forEach(l=>{
+      if(guest){
+        h+=`<li class="lr lock"><span class="lnode">${ic('lock')}</span><button class="lcard" data-act="authgate" data-to="#/lesson/${l.id}"><span><b>${esc(l.title)}</b><small>${esc(l.time)}</small></span></button></li>`;return;
+      }
+      const st=lstate(l.id),open=unlocked(l.id),isCur=cur&&cur.l.id===l.id;
+      const cls=!open?'lock':passed(l.id)?'done':isCur?'cur':'';
+      const node=!open?ic('lock'):passed(l.id)?ic('check'):numOf(l.id);
+      const n=l.test.length;
+      h+=`<li class="lr ${cls}"><span class="lnode">${node}</span><button class="lcard" data-act="${open?'go':'locked'}" data-to="#/lesson/${l.id}" data-id="${l.id}"><span><b>${esc(l.title)}</b><small>${esc(l.time)} · ${n} ${plural(n,'вопрос','вопроса','вопросов')}</small></span>${open?`<span class="chip ${st.cls}">${st.label}</span>`:''}</button></li>`;
+    });
+    h+='</ul></section>';
+  });
+  return h;
+}
+function guestHome(){
+  const nq=LESSONS.reduce((a,x)=>a+x.l.test.length,0);
+  return `<section class="g-hero"><div class="g-copy"><h1 class="h-lg">Учись 1С так, как работают в 1С</h1>
+    <p>${LESSONS.length} ${plural(LESSONS.length,'урок','урока','уроков')}, ${nq} вопросов и тренажёр, похожий на настоящую программу. Названия уроков ниже можно читать без входа. Сами уроки, тренажёр и игры открываются после входа.</p>
+    <div class="row" style="gap:10px;flex-wrap:wrap"><button class="btn pri" data-act="authgate" data-to="#/" data-tab="up">Создать профиль</button><button class="btn ghost" data-act="authgate" data-to="#/" data-tab="in">Войти</button></div></div>
+    <div class="g-lock" aria-hidden="true"><span class="tile">1С</span><i>${ic('lock')}</i></div></section>
+  <div class="g-units"><div>${trackSeg()}</div><div id="units">${unitsHTML(UI.track)}</div></div>`;
+}
+function homeView(){
+  if(!user())return guestHome();
+  const u=user(),s=STAT(),hr=new Date().getHours(),rk=rankOf(s.xp);
+  const hello=hr<5?'Доброй ночи':hr<12?'Доброе утро':hr<18?'Добрый день':'Добрый вечер';
+  const nm=u?u.name.trim().split(/\s+/)[0]:'';
+  const goal=10,done=Math.min(stepsToday(),goal),sk=streakNow();
+  const sub=done>=goal?'Цель на сегодня выполнена. Можно идти дальше, а можно отдохнуть.'
+    :sk>0?`Серия — ${sk} ${plural(sk,'день','дня','дней')}. Сегодня ${done} из ${goal} шагов.`
+    :'Пройди один урок — и серия стартует сегодня.';
+  const cur=currentLesson();
+  let contCard;
+  if(cur){
+    const p=getP(cur.l.id),st=lstate(cur.l.id);
+    const d3=(ok,t)=>`<span class="${ok?'ok':''}">${ic(ok?'check':'dot')}${t}</span>`;
+    contCard=`<div class="card edge cont"><div class="cont-h"><span class="tile">1С</span>Документ «Урок ${numOf(cur.l.id)}»<span class="chip ${st.cls}">${st.label}</span></div>
+      <div class="cont-b"><div><div class="mut sm">${esc(cur.u.title)}</div><h2>${esc(cur.l.title)}</h2></div>
+      <div class="dots3">${d3(p.theory,'Теория')}${d3(p.pass,'Тест')}${d3(p.task,'Практика')}</div>
+      <button class="btn pri block" data-act="go" data-to="#/lesson/${cur.l.id}">${p.theory||p.tries?'Продолжить':'Начать урок'}</button></div></div>`;
+  }else{
+    contCard=`<div class="card edge cont"><div class="cont-h"><span class="tile">1С</span>Документ «Курс»<span class="chip done">Проведён</span></div>
+      <div class="cont-b" style="align-items:flex-start"><span class="stamp slam">Проведён</span><h2>Курс пройден</h2><p class="mut">Все тесты сданы. Загляни в уроки, где не сделана практика, или потренируйся в эмуляторе.</p><a class="btn pri" href="#/sim" style="text-decoration:none">Открыть тренажёр</a></div></div>`;
+  }
+  return `<div class="greet"><div><h1 class="h-lg">${hello}${nm?', '+esc(nm):''}!</h1><p>${sub}</p></div>${ringHTML(done,goal)}</div>
+  <div class="home-grid">
+    <div class="hg-cont">${contCard}</div>
+    <div class="hg-side"><div class="facts">
+      <div class="fact"><b>${sk}</b><span>${plural(sk,'день','дня','дней')} подряд</span></div>
+      <div class="fact"><b>${s.xp}</b><span>${esc(rk.name)}</span></div>
+      <div class="fact"><b>${doneCount()}/${LESSONS.length}</b><span>уроков сдано</span></div>
+    </div>${questsHTML()}</div>
+    <div class="hg-units"><div style="margin-top:24px">${trackSeg()}</div><div id="units">${unitsHTML(UI.track)}</div>${u?'':`<div class="card guest-note"><div style="flex:1"><b>Ты не вошёл</b><p class="mut sm">Прогресс хранится только в этом браузере. Создай профиль, чтобы он не потерялся.</p></div><a class="btn sm pri" href="#/auth" style="text-decoration:none">Создать</a></div>`}</div>
+  </div>`;
+}
+
+/* ---------- обзор урока ---------- */
+function lessonView(id){
+  const x=byId(id);if(!x)return notFound();
+  const {l,u}=x;
+  if(!unlocked(id))return `<a class="back" href="#/">${ic('left')}К курсу</a><div class="empty-note">${ic('lock')}<br><br><b>${esc(l.title)}</b><br>${esc(lockReason(id))}</div>`;
+  const p=getP(id),st=lstate(id),adm=isAdmin();
+  const canTest=p.theory||adm,canTask=p.pass||adm;
+  const nq=l.test.length;
+  const stamp=p.pass?`<span class="stamp sm">${p.task?'Закрыт':'Проведён'}</span>`:'';
+  const stp=(cls,icon,title,desc,btn)=>`<div class="card step ${cls}"><span class="sn">${ic(icon)}</span><div style="min-width:0"><h3>${title}</h3><p>${desc}</p></div>${btn}</div>`;
+  return `<a class="back" href="#/">${ic('left')}К курсу</a>
+  <div class="lh"><div class="row between" style="align-items:flex-start"><span class="chip ${st.cls}">${esc(u.title)} · ${st.label}</span>${stamp}</div>
+    <h1>${esc(l.title)}</h1>
+    <div class="meta"><span class="chip">${esc(l.time)}</span><span class="chip">${l.cards.length} ${plural(l.cards.length,'карточка','карточки','карточек')}</span><span class="chip">${nq} ${plural(nq,'вопрос','вопроса','вопросов')}</span></div></div>
+  ${l.simple?`<div class="note" style="margin-bottom:16px">${ic('bulb')}<div><b>Простыми словами</b><p>${inl(l.simple)}</p></div></div>`:''}
+  ${stp(p.theory?'ok':'','book','1. Теория',`Короткие карточки, термины можно нажимать.`,`<a class="btn sm ${p.theory?'':'pri'}" href="#/play/${id}/theory" style="text-decoration:none">${p.theory?'Повторить':'Начать'}</a>`)}
+  ${stp((p.pass?'ok':'')+(canTest?'':' off'),'test','2. Тест',`${nq} ${plural(nq,'вопрос','вопроса','вопросов')}, нужно 80%, 3 жизни${p.best?` · лучший результат ${p.best}%`:''}`,canTest?`<a class="btn sm ${p.pass?'':'pri'}" href="#/play/${id}/test" style="text-decoration:none">${p.pass?'Пересдать':p.tries?'Ещё раз':'Пройти'}</a>`:`<span class="chip">${ic('lock')}</span>`)}
+  ${stp((p.task?'ok':'')+(canTask?'':' off'),'code','3. Практика',inl(l.task.text),canTask?`<a class="btn sm ${p.task?'':'pri'}" href="#/sim/${id}" style="text-decoration:none">${p.task?'Открыть':'К заданию'}</a>`:`<span class="chip">${ic('lock')}</span>`)}
+  ${adm?`<div class="admin-bar"><span>Для администратора</span><button class="btn sm ghost" data-act="adm-th" data-id="${id}">Засчитать теорию</button><button class="btn sm ghost" data-act="adm-test" data-id="${id}">Засчитать тест</button><button class="btn sm ghost" data-act="adm-task" data-id="${id}">Засчитать практику</button><button class="btn sm ghost" data-act="adm-reset" data-id="${id}">Сбросить урок</button></div>`:''}`;
+}
+
+/* ---------- словарь ---------- */
+function dictList(){
+  const n=s=>String(s).toLowerCase().replace(/ё/g,'е');
+  const q=n(UI.dq.trim());
+  const arr=GLOSSARY.map((g,i)=>({g,i})).filter(({g})=>(UI.dg==='all'||g.g===UI.dg)&&(!q||n(g.t+' '+g.d).includes(q))).sort((a,b)=>a.g.t.localeCompare(b.g.t,'ru'));
+  return arr.length?arr.map(({g})=>`<div class="card gl-i"><b>${esc(g.t)}<span class="tag ${g.g==='code'?'code':''}">${g.g==='code'?'Код':'Конфигуратор'}</span></b><p>${esc(g.d)}</p></div>`).join(''):`<div class="empty-note">Ничего не нашлось. Попробуй другое слово.</div>`;
+}
+function dictView(){
+  const F=[['all','Все'],['cfg','Конфигуратор'],['code','Код']];
+  return `<h1 class="h-lg">Словарь</h1><p class="mut" style="margin:8px 0 18px">Термины из уроков. В теории они подчёркнуты точками: нажми на слово, и появится объяснение.</p>
+  <div class="search">${ic('search')}<input class="inp" id="dq" type="search" placeholder="Найти термин" value="${esc(UI.dq)}" autocomplete="off"></div>
+  <div class="tabs-row" style="margin-top:14px" id="dg">${F.map(([k,t])=>`<button class="${UI.dg===k?'on':''}" data-act="dg" data-k="${k}">${t}</button>`).join('')}</div>
+  <div class="gl" id="gl">${dictList()}</div>`;
+}
+
+/* ---------- профиль ---------- */
+const EMOS=['🦉','🦊','🐼','🐯','🦄','🐙','🚀','⚡','🎧','🧠','🔥','🌵'];
+const AVCS=['#FFD800','#F0644A','#4A6DF0','#2FA77A','#8566E8','#F29A2E','#2AA3BE','#E0507F'];
+const ACCS=[['yellow','#FFD800','Жёлтый'],['pink','#FF4F9A','Розовый'],['teal','#00B8D4','Бирюзовый'],['blue','#3B5BFF','Синий'],['red','#E5372B','Красный'],['green','#1FA971','Зелёный'],['violet','#7C5CFF','Фиолетовый']];
+const PAPERS=[['aurora','Аврора'],['grid','Клетка'],['ruled','Линейка'],['dots','Точки'],['plain','Чисто']];
+function meView(){
+  const u=user(),s=STAT(),rk=rankOf(s.xp),sk=streakNow();
+  const mi=Math.max(0,['light','dark','system'].indexOf(PREF.mode));
+  const adm=u&&u.role==='admin';
+  return `<div class="stack" style="gap:18px">
+  <div class="pf-top">${ava('xl')}<div><h1>${u?esc(u.name):'Гость'}</h1><div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap"><span class="chip done">${esc(rk.name)}</span>${adm?'<span class="chip">Администратор</span>':''}${u?'':'<span class="chip draft">Без профиля</span>'}</div></div></div>
+  <div class="card"><div class="row between"><b>${s.xp} XP</b><span class="mut sm">${rk.next?`до «${esc(rk.nextName)}» ещё ${rk.next-s.xp}`:'высший ранг'}</span></div><div class="bar" style="margin-top:10px"><i data-w="${rk.pct}"></i></div></div>
+  <div class="facts" style="margin-top:0"><div class="fact"><b>${sk}</b><span>${plural(sk,'день','дня','дней')} подряд</span></div><div class="fact"><b>${LESSONS.filter(x=>getP(x.l.id).task).length}</b><span>практик</span></div><div class="fact"><b>${doneCount()}/${LESSONS.length}</b><span>уроков сдано</span></div></div>
+  ${badgesHTML()}
+  <h2 class="sec-t" style="margin:8px 0 0">Оформление</h2>
+  <div class="group">
+    <div class="card"><div class="lbl">Тема</div>
+      <div class="seg2" id="modeseg" style="--n:3;--i:${mi}"><i class="thumb"></i><button data-act="mode" data-k="light" class="${PREF.mode==='light'?'on':''}">Светлая</button><button data-act="mode" data-k="dark" class="${PREF.mode==='dark'?'on':''}">Тёмная</button><button data-act="mode" data-k="system" class="${PREF.mode==='system'?'on':''}">Системная</button></div>
+      <div class="lbl">Акцент</div>
+      <div class="swatches" id="accs">${ACCS.map(a=>`<button class="sw-c ${PREF.acc===a[0]?'on':''}" style="background:${a[1]}" data-act="acc" data-k="${a[0]}" aria-label="${a[2]}"></button>`).join('')}</div>
+      <div class="lbl">Фон</div>
+      <div class="paper-ch" id="papers">${PAPERS.map(p=>`<button data-p="${p[0]}" data-act="paper" data-k="${p[0]}" class="${PREF.paper===p[0]?'on':''}">${p[1]}</button>`).join('')}</div>
+      <div class="opt-row"><div><b>Анимации</b><div class="mut sm">Выключи, если телефон тормозит</div></div><button class="sw ${PREF.motion!=='off'?'on':''}" data-act="motion" role="switch" aria-checked="${PREF.motion!=='off'}" aria-label="Анимации"></button></div>
+      <div class="opt-row"><div><b>Звук заставки</b><div class="mut sm">«Та-дам» при входе в профиль</div></div><button class="sw ${PREF.sound!==false?'on':''}" data-act="sound" role="switch" aria-checked="${PREF.sound!==false}" aria-label="Звук заставки"></button></div>
+    </div>
+    <div class="card"><div class="lbl">Аватар</div>
+      <div class="emos" id="emos">${EMOS.map(e=>`<button class="emo ${PREF.emo===e?'on':''}" data-act="emo" data-k="${e}">${e}</button>`).join('')}</div>
+      <div class="swatches" id="avcs">${AVCS.map(c=>`<button class="sw-c ${PREF.avc===c?'on':''}" style="background:${c}" data-act="avc" data-k="${c}" aria-label="Цвет ${c}"></button>`).join('')}</div>
+    </div>
+    <div class="card"><div class="lbl">Аккаунт</div>
+      ${u?`<div class="fld"><label for="nm">Как к тебе обращаться</label><input class="inp" id="nm" value="${esc(u.name)}" maxlength="30"></div>
+      <button class="btn sm" data-act="rename" style="align-self:flex-start">Сохранить имя</button>
+      <button class="btn ghost block" data-act="logout">${ic('logout')}Выйти</button>`
+      :`<p class="mut">Создай профиль, чтобы к тебе обращались по имени, а прогресс не терялся.</p><a class="btn pri block" href="#/auth" style="text-decoration:none">Войти или создать профиль</a>`}
+      <button class="btn ghost block" data-act="reset-me" style="color:var(--red)">${ic('trash')}Сбросить мой прогресс</button>
+    </div>
+  </div></div>`;
+}
+
+/* ---------- вход и регистрация ---------- */
+function authForm(tab){
+  return `<div class="form-h"><span>${tab==='in'?'Вход в систему':'Новый пользователь'}</span><span class="chip draft">Новый</span></div>
+  ${tab==='up'?`<div class="fld"><label for="aName">Как тебя зовут</label><input class="inp" id="aName" autocomplete="given-name" maxlength="30" placeholder="Например, Арсений"></div>`:''}
+  <div class="fld"><label for="aLogin">Логин</label><input class="inp" id="aLogin" autocomplete="username" autocapitalize="none" spellcheck="false"></div>
+  <div class="fld"><label for="aPass">Пароль</label><input class="inp" id="aPass" type="password" autocomplete="${tab==='in'?'current-password':'new-password'}" placeholder="${tab==='up'?'Не короче 6 символов':''}"></div>
+  <div id="authMsg" aria-live="polite"></div>
+  <button class="btn pri block" data-act="auth-go">${tab==='in'?'Войти':'Создать профиль'}</button>
+`;
+}
+function authView(){
+  const i=UI.authTab==='in'?0:1;
+  return `<div class="auth"><h1 id="authh">${i?'Новый профиль':'С возвращением'}</h1><p class="mut" style="margin-bottom:18px">Профиль хранит прогресс, серию и ранг.</p>${UI.authWhy?`<div class="msg gate" role="status">${ic('lock')}<span>${esc(UI.authWhy)}</span></div>`:''}
+  <div class="seg2" id="authseg" style="--n:2;--i:${i}"><i class="thumb"></i><button data-act="auth-tab" data-k="in" class="${i?'':'on'}">Вход</button><button data-act="auth-tab" data-k="up" class="${i?'on':''}">Регистрация</button></div>
+  <div class="card edge" id="authform">${authForm(UI.authTab)}</div></div>`;
+}
+function afterAuthGo(){const to=UI.afterAuth&&UI.afterAuth!=='#/auth'?UI.afterAuth:'#/';UI.afterAuth=null;UI.authWhy='';go(to)}
+async function authGo(btn){
+  soundPrime();
+  const tab=UI.authTab,name=($('#aName')||{value:''}).value.trim(),login=$('#aLogin').value.trim().toLowerCase(),pw=$('#aPass').value,msg=$('#authMsg');
+  const err=t=>{msg.innerHTML=`<div class="msg err">${esc(t)}</div>`};
+  if(!login||!pw)return err('Заполни логин и пароль.');
+  btn.disabled=true;
+  try{
+    if(tab==='up'){
+      if(login.length<3)return err('Логин — не короче 3 символов.');
+      if(!/^[a-z0-9_.\-а-яё]+$/i.test(login))return err('В логине только буквы, цифры, точка, дефис и подчёркивание.');
+      if(pw.length<6)return err('Пароль — не короче 6 символов.');
+      if(DB.users.some(x=>x.login.toLowerCase()===login))return err('Такой логин уже занят. Придумай другой.');
+      const cred=await mkCred(pw),id='u'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+      DB.users.push(Object.assign({id,name:name||login,login,role:'student',created:Date.now()},cred));
+      mergeGuest(id);DB.session=id;log('Регистрация: '+login);save();
+      toast('Добро пожаловать, '+(name||login)+'!');UI.authTab='in';afterAuthGo();introPlay({greet:'Добро пожаловать, '+(name||login).trim().split(/\s+/)[0]+'!',sound:true});
+    }else{
+      const u=DB.users.find(x=>x.login.toLowerCase()===login);
+      const ok=u&&u.hash&&(await hashPw(pw,u.salt,u.alg))===u.hash;
+      if(!ok){await sleep(500);return err('Неверный логин или пароль.')}
+      mergeGuest(u.id);DB.session=u.id;log('Вход: '+login);save();
+      toast('С возвращением, '+u.name+'!');UI.authTab='in';afterAuthGo();introPlay({greet:'С возвращением, '+u.name.trim().split(/\s+/)[0]+'!',sound:true});
+    }
+  }finally{btn.disabled=false}
+}
+
+/* ---------- админка ---------- */
+const ADM=[['over','Обзор'],['users','Пользователи'],['course','Курс'],['access','Доступ'],['logs','Журнал'],['sync','Перенос']];
+function admBody(){
+  const t=UI.admTab;
+  if(t==='over'){
+    const nq=LESSONS.reduce((a,x)=>a+x.l.test.length,0);
+    const pass=Object.keys(DB.progress).reduce((a,k)=>a+Object.values(DB.progress[k]).filter(p=>p.pass).length,0);
+    const act=DB.users.filter(x=>(DB.stats[x.id]||{}).last===today()).length;
+    const top=DB.users.map(x=>({n:x.name,xp:(DB.stats[x.id]||{}).xp||0})).sort((a,b)=>b.xp-a.xp).slice(0,5);
+    return `<div class="kpis"><div class="card kpi"><b>${DB.users.length}</b><span>пользователей</span></div><div class="card kpi"><b>${act}</b><span>занимались сегодня</span></div><div class="card kpi"><b>${pass}</b><span>тестов сдано</span></div><div class="card kpi"><b>${nq}</b><span>вопросов в курсе</span></div></div>
+    <h2 class="sec-t">Лучшие по опыту</h2><div class="card"><div class="stack" style="gap:8px">${top.map((x,i)=>`<div class="row between"><span>${i+1}. ${esc(x.n)}</span><b>${x.xp} XP</b></div>`).join('')}</div></div>`;
+  }
+  if(t==='users'){
+    return `<div class="card"><div class="tscroll"><table class="tbl"><thead><tr><th>Имя</th><th>Логин</th><th>Роль</th><th>Сдано</th><th></th></tr></thead><tbody>${DB.users.map(x=>{
+      const n=Object.values(DB.progress[x.id]||{}).filter(p=>p.pass).length;
+      return `<tr><td>${esc(x.name)}</td><td>${esc(x.login)}</td><td><select class="inp" style="min-height:40px;width:auto" data-chg="role" data-id="${esc(x.id)}">${['admin','teacher','student'].map(r=>`<option ${x.role===r?'selected':''}>${r}</option>`).join('')}</select></td><td>${n}</td><td style="white-space:nowrap"><button class="btn sm ghost" data-act="adm-pw" data-id="${esc(x.id)}">Пароль</button> <button class="btn sm ghost" data-act="adm-del" data-id="${esc(x.id)}">Удалить</button></td></tr>`;
+    }).join('')}</tbody></table></div></div>`;
+  }
+  if(t==='course'){
+    return COURSE.map((u,ui)=>`<div class="card" style="margin-bottom:12px"><b>Блок ${ui+1}. ${esc(u.title)}</b> <span class="chip">${esc(trackDef(u.track).title)}</span>${u.lessons.map(l=>`<div class="row between" style="padding:9px 0;border-top:1.5px solid var(--line);margin-top:9px"><a href="#/lesson/${l.id}" style="color:inherit">${numOf(l.id)}. ${esc(l.title)}</a><span class="mut sm">${l.test.length} в. · ${l.cards.length} к.</span></div>`).join('')}</div>`).join('');
+  }
+  if(t==='access'){
+    return `<div class="card"><div class="opt-row"><div><b>Открыть все уроки всем</b><div class="mut sm">Пока выключено: каждый урок открывается после сдачи предыдущего на 80%. Администратору открыто всегда.</div></div><button class="sw ${DB.adminOpenAll?'on':''}" data-act="adm-open" role="switch" aria-checked="${!!DB.adminOpenAll}" aria-label="Открыть все уроки"></button></div></div>`;
+  }
+  if(t==='logs'){
+    return `<div class="card"><div class="logbox">${DB.logs.length?DB.logs.map(l=>`<div>${new Date(l.t).toLocaleString('ru-RU')} — ${esc(l.msg)}</div>`).join(''):'Пока пусто'}</div></div>`;
+  }
+  return `<div class="card"><p>Сайт пока хранит всё в браузере, поэтому прогресс не переезжает между устройствами сам. Скачай файл здесь и загрузи на другом устройстве.</p>
+    <p class="mut sm">В файле лежат и хеши паролей. Не отправляй его посторонним.</p>
+    <button class="btn pri" data-act="export" style="align-self:flex-start">${ic('down')}Скачать копию</button>
+    <div class="fld"><label for="imp">Загрузить копию</label><input class="inp" id="imp" type="file" accept="application/json" data-chg="import" style="padding:12px 15px;min-height:52px"></div></div>`;
+}
+function adminView(){
+  return `<h1 class="h-lg">Админ-панель</h1>
+  <div class="msg" style="background:var(--blu-soft);color:var(--blu);margin:14px 0">Панель работает только в этом браузере и не защищает данные по-настоящему. Настоящая защита появится вместе с сервером.</div>
+  <div class="tabs-row" id="admtabs">${ADM.map(([k,t])=>`<button class="${UI.admTab===k?'on':''}" data-act="adm-tab" data-k="${k}">${t}</button>`).join('')}</div>
+  <div id="admbody">${admBody()}</div>`;
+}
+function exportDB(){
+  const o=Object.assign({},DB,{__trainer:LS.get('r1c_trainer_config',null),__prefs:PREF});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(o,null,2)],{type:'application/json'}));
+  a.download='1c-kvest-backup-'+today()+'.json';document.body.appendChild(a);a.click();a.remove();
+}
+function importDB(file){
+  const r=new FileReader();
+  r.onload=()=>{
+    let o;try{o=JSON.parse(r.result)}catch(e){return toast('Это не похоже на копию 1С Квест.')}
+    if(!o||!Array.isArray(o.users)||typeof o.progress!=='object')return toast('Это не похоже на копию 1С Квест.');
+    confirmSheet('Заменить данные?','Текущие пользователи и прогресс на этом устройстве будут заменены данными из файла.','Заменить',()=>{
+      const t=o.__trainer;delete o.__trainer;delete o.__prefs;
+      LS.set('r1c_db',o);if(t)LS.set('r1c_trainer_config',t);
+      location.hash='#/';location.reload();
+    },true);
+  };
+  r.readAsText(file);
+}
+
+/* =====================================================
+   Занятие: карточки теории и тест
+   ===================================================== */
+let PL=null;
+const KIND={c:'Выбери ответ',b:'Собери строку',f:'Впиши пропуск',g:'Найди ошибку'};
+const GOODS=['Верно!','Точно!','Отлично!','В точку!'],BADS=['Не совсем','Почти','Не то'];
+const fz=s=>{const m={a:'а',b:'в',e:'е',k:'к',m:'м',h:'н',o:'о',p:'р',c:'с',t:'т',x:'х',y:'у'};
+  return String(s).toLowerCase().replace(/ё/g,'е').replace(/\s+/g,'').replace(/[a-z]/g,c=>m[c]||c).replace(/;+$/,'')};
+const smartJoin=a=>a.join(' ').replace(/\s+([),;.\]])/g,'$1').replace(/([(.\[])\s+/g,'$1');
+
+function prepQ(q){
+  if(q.t==='b'){
+    const ans=q.s.split('|');
+    const toks=ans.concat(q.x||[]).map((t,id)=>({id,t}));
+    let sh=shuffle(toks);
+    if(toks.length>1&&sh.map(t=>t.t).join('|')===ans.join('|'))sh=sh.reverse();
+    return {k:'b',src:q,ans,toks:sh,st:{placed:[],last:null}};
+  }
+  if(q.t==='f')return {k:'f',src:q,st:{val:''}};
+  if(q.t==='bug')return {k:'g',src:q,lines:q.code.split('\n'),st:{sel:null}};
+  return {k:'c',src:q,opts:shuffle(q.o.map((t,i)=>({t,ok:i===q.a}))),st:{sel:null}};
+}
+const newTheory=x=>({mode:'theory',id:x.l.id,x,i:0,n:x.l.cards.length,dir:1});
+const newTest=x=>({mode:'test',id:x.l.id,x,qs:x.l.test.map(prepQ),i:0,hearts:3,right:0,wrong:0,phase:'ask'});
+
+function playEntry(R){
+  const x=byId(R.a);
+  if(!x||(R.b!=='theory'&&R.b!=='test'))return notFound();
+  if(!unlocked(x.l.id))return `<a class="back" href="#/">${ic('left')}К курсу</a><div class="empty-note">${ic('lock')}<br><br>${esc(lockReason(x.l.id))}</div>`;
+  if(!PL||PL.id!==x.l.id||PL.mode!==R.b)PL=R.b==='theory'?newTheory(x):newTest(x);
+  const th=PL.mode==='theory',n=th?PL.n:PL.qs.length;
+  return `<div class="play"><div class="play-h"><button class="ibtn" data-act="exit" aria-label="Закрыть">${ic('x')}</button><div class="segs" id="segs">${Array.from({length:n},()=>'<i></i>').join('')}</div>${th?'<span class="mut sm" id="cnt"></span>':`<span class="hearts" id="hearts">${heartSvg}<b>${PL.hearts}</b></span>`}</div><div class="play-b" id="pb"></div><div class="play-f" id="pf"></div></div>`;
+}
+function updHead(hit){
+  if(!PL)return;
+  const th=PL.mode==='theory';
+  $$('#segs i').forEach((el,k)=>{
+    const on=th?k<PL.i:(k<PL.i||(k===PL.i&&PL.phase!=='ask')||PL.phase==='end');
+    el.classList.toggle('on',on);
+    el.classList.toggle('cur',!on&&k===PL.i&&PL.phase!=='end');
+  });
+  if(th){const c=$('#cnt');if(c)c.textContent=(PL.i+1)+' / '+PL.n}
+  else{
+    const h=$('#hearts');
+    if(h){$('b',h).textContent=PL.hearts;if(hit){h.classList.remove('hit');void h.offsetWidth;h.classList.add('hit')}}
+  }
+}
+
+/* ---- теория ---- */
+function cardHTML(c,anim){
+  const used=new Set();
+  let h=`<div class="tcard ${anim}"><h2>${esc(c.t)}</h2>`;
+  if(c.x)h+=`<div class="rich">${rich(c.x,used)}</div>`;
+  if(c.code)h+=codeBlock(c.code);
+  if(c.x2)h+=`<div class="rich">${rich(c.x2,used)}</div>`;
+  if(c.s)h+=`<div class="note">${ic('bulb')}<div><b>Проще запомнить</b><p>${inl(c.s,used)}</p></div></div>`;
+  if(c.shots)h+=`<div class="shots">${c.shots.map(s=>`<img class="shot" loading="lazy" src="${esc(s)}" alt="Скриншот к уроку" onerror="this.replaceWith(Object.assign(document.createElement('p'),{className:'mut sm',textContent:'Скриншот не загрузился'}))">`).join('')}</div>`;
+  return h+'</div>';
+}
+function paintTheory(anim){
+  const c=PL.x.l.cards[PL.i],last=PL.i===PL.n-1;
+  $('#pb').innerHTML=cardHTML(c,anim?(PL.dir<0?'step-in rev':'step-in'):'')+(PL.i===0&&'ontouchstart' in window?`<div class="swipe-hint">${ic('left')}Листай карточки пальцем${ic('right')}</div>`:'');
+  const pf=$('#pf');pf.className='play-f';
+  pf.innerHTML=`<div class="pf-row"><button class="btn ico" data-act="th-prev" ${PL.i===0?'disabled':''} aria-label="Назад">${ic('left')}</button><button class="btn pri block" data-act="th-next">${last?'К тесту':'Дальше'}</button></div>`;
+  updHead();
+}
+function thNext(){
+  if(!PL||PL.mode!=='theory')return;
+  if(PL.i<PL.n-1){PL.i++;PL.dir=1;paintTheory(true);window.scrollTo(0,0)}
+  else{
+    if(!getP(PL.id).theory){setP(PL.id,{theory:true});step(1)}
+    go('#/play/'+PL.id+'/test');
+  }
+}
+function thPrev(){if(PL&&PL.mode==='theory'&&PL.i>0){PL.i--;PL.dir=-1;paintTheory(true);window.scrollTo(0,0)}}
+function bindSwipe(){
+  const el=$('#pb');if(!el||el.__sw)return;el.__sw=1;
+  let sx=0,sy=0,t0=0,ign=false;
+  el.addEventListener('touchstart',e=>{const t=e.touches[0];sx=t.clientX;sy=t.clientY;t0=Date.now();ign=!!e.target.closest('.code,.fillbox')},{passive:true});
+  el.addEventListener('touchend',e=>{
+    if(ign||!PL||PL.mode!=='theory')return;
+    const t=e.changedTouches[0],dx=t.clientX-sx,dy=t.clientY-sy;
+    if(Math.abs(dx)>60&&Math.abs(dx)>Math.abs(dy)*1.6&&Date.now()-t0<700){dx<0?thNext():thPrev()}
+  },{passive:true});
+}
+
+/* ---- тест ---- */
+const isReady=q=>q.k==='c'?q.st.sel!==null:q.k==='b'?q.st.placed.length>0:q.k==='f'?q.st.val.trim().length>0:q.st.sel!==null;
+function judge(q){
+  const s=q.src,st=q.st;
+  if(q.k==='c')return {ok:q.opts[st.sel].ok,right:q.opts.find(x=>x.ok).t.replace(/`/g,'')};
+  if(q.k==='b'){const got=st.placed.map(id=>q.toks.find(t=>t.id===id).t);return {ok:got.join('\u0001')===q.ans.join('\u0001'),right:smartJoin(q.ans)}}
+  if(q.k==='f')return {ok:s.a.some(a=>fz(a)===fz(st.val)),right:s.a[0]};
+  return {ok:st.sel===s.a,right:'строка '+(s.a+1)+': '+q.lines[s.a].trim()};
+}
+function qHTML(q,anim){
+  const s=q.src,fb=PL.phase!=='ask',st=q.st;
+  let h=`<div class="qwrap ${anim?'step-in':''}"><div class="qk">${ic('test')}${KIND[q.k]}</div><h2 class="qt">${inl(s.q)}</h2>`;
+  if(q.k==='c'){
+    if(s.code)h+=codeBlock(s.code);
+    h+=`<div class="opts">${q.opts.map((o,j)=>{
+      let c=st.sel===j?'sel':'';
+      if(fb){if(o.ok)c='ok';else if(st.sel===j)c='no';else c=''}
+      return `<button class="opt ${c}" data-act="opt" data-j="${j}" ${fb?'disabled':''}><span class="n">${j+1}</span><span>${inl(o.t)}</span></button>`;
+    }).join('')}</div>`;
+  }else if(q.k==='b'){
+    const cls=fb?(q.ok?'ok':'no'):'';
+    h+=`<div class="slot ${st.placed.length?'':'ph'} ${cls}">${st.placed.map(id=>`<button class="tok ${st.last===id?'in':''}" data-act="untok" data-id="${id}" ${fb?'disabled':''}>${esc(q.toks.find(t=>t.id===id).t)}</button>`).join('')}</div>
+    <div class="bank">${q.toks.map(t=>st.placed.includes(t.id)?`<span class="tok ghost">${esc(t.t)}</span>`:`<button class="tok" data-act="tok" data-id="${t.id}" ${fb?'disabled':''}>${esc(t.t)}</button>`).join('')}</div>`;
+  }else if(q.k==='f'){
+    const w=Math.max(6,Math.max(...s.a.map(a=>a.length))+3),cls=fb?(q.ok?'ok':'no'):'';
+    const hm=t=>String(t||'').split('\n').map(hl).join('\n');
+    h+=`<div class="fillbox">${hm(s.pre)}<input id="fin" class="${cls}" style="width:${w}ch" value="${esc(st.val)}" ${fb?'disabled':''} autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="Пропуск">${hm(s.post)}</div>`;
+  }else{
+    h+=`<div class="code pick ${fb?'locked':''}">${q.lines.map((l,i)=>{
+      let c=st.sel===i?'sel':'';
+      if(fb){if(i===s.a)c='ok';else if(st.sel===i)c='no';else c=''}
+      return `<span class="l ${c}" data-act="line" data-i="${i}">${hl(l)||'&#8203;'}</span>`;
+    }).join('')}</div><p class="mut sm">Нажми на строку, в которой ошибка.</p>`;
+  }
+  return h+'</div>';
+}
+function fbHTML(q){
+  const s=q.src,last=PL.i>=PL.qs.length-1||PL.hearts<=0;
+  return `<div class="fb ${q.ok?'good':'bad'}"><h3>${ic(q.ok?'check':'x')}${esc(pick(q.ok?GOODS:BADS))}</h3>
+  ${q.ok?'':`<div class="ans">Правильно: ${esc(q.right)}</div>`}
+  ${s.e?`<div class="why"><b>Почему так</b>${inl(s.e)}</div>`:''}
+  ${s.w?`<div class="why"><b>Почему не иначе</b>${inl(s.w)}</div>`:''}
+  <button class="btn ${q.ok?'good':'red'} block" data-act="next">${last?'Завершить':'Дальше'}</button></div>`;
+}
+function paintFoot(){
+  const pf=$('#pf'),q=PL.qs[PL.i];
+  if(PL.phase==='ask'){
+    pf.className='play-f';
+    pf.innerHTML=`<button class="btn pri block" data-act="check" ${isReady(q)?'':'disabled'}>Проверить</button>`+(isAdmin()?`<button class="btn sm ghost block" data-act="adm-pass-test" style="margin-top:8px">Админ: засчитать тест</button>`:'');
+  }else{pf.className='play-f has-fb';pf.innerHTML=fbHTML(q)}
+}
+function paintQ(anim){
+  $('#pb').innerHTML=qHTML(PL.qs[PL.i],anim);
+  paintFoot();updHead();
+}
+function paintTest(anim){
+  paintQ(anim);
+  if(anim&&PL.qs[PL.i].k==='f')setTimeout(()=>{const f=$('#fin');if(f&&!f.disabled)f.focus({preventScroll:true})},450);
+}
+function doCheck(){
+  const q=PL.qs[PL.i];
+  if(PL.phase!=='ask'||!isReady(q))return;
+  const r=judge(q);q.ok=r.ok;q.right=r.right;PL.phase='fb';
+  step(1);
+  if(r.ok)PL.right++;else{PL.wrong++;PL.hearts--}
+  paintQ(false);updHead(!r.ok);
+  if(r.ok&&!calm()){const b=$('#pb .qt');if(b){const r=b.getBoundingClientRect();confetti(r.left+40,r.top+10,14)}}
+  setTimeout(()=>{const f=$('#pf .fb');if(f)f.scrollIntoView({block:'nearest',behavior:calm()?'auto':'smooth'})},60);
+}
+function doNext(){
+  if(!PL||PL.mode!=='test'||PL.phase!=='fb')return;
+  if(PL.hearts<=0||PL.i>=PL.qs.length-1){finishTest();return}
+  PL.i++;PL.phase='ask';paintTest(true);window.scrollTo(0,0);
+}
+function finishTest(){
+  const n=PL.qs.length,pct=Math.round(PL.right/n*100),dead=PL.hearts<=0,ok=!dead&&pct>=80;
+  const id=PL.id,p=getP(id),first=!p.pass;
+  PL.phase='end';PL.dead=dead;PL.pct=pct;PL.ok=ok;PL.gain=0;
+  setP(id,{tries:(p.tries||0)+1});
+  if(ok){
+    PL.gain=first?PL.right*10:0;
+    setP(id,{pass:true,test:true,best:Math.max(p.best||0,pct),score:PL.right});
+    if(PL.gain)addXP(PL.gain);
+    log('Тест сдан: '+id+' ('+pct+'%)');
+  }
+  paintEnd();chrome(UI.R);
+}
+function paintEnd(){
+  const n=PL.qs.length,id=PL.id,pf=$('#pf');
+  let body,foot;
+  if(PL.ok){
+    const nxt=nextAfter(id);
+    body=`<div class="result step-in"><span class="stamp slam">Проведён</span><h1>Тест сдан</h1><div class="score">${PL.right}<small>/${n}</small></div>
+      <div class="reward"><span class="chip done">${PL.pct}%</span>${PL.gain?`<span class="chip draft">+${PL.gain} XP</span>`:''}<span class="chip">жизней: ${PL.hearts}</span></div>
+      <p class="mut">Теперь закрепи это руками: практика ждёт в тренажёре.${nxt?' Следующий урок уже открыт.':''}</p></div>`;
+    foot=`<div class="stack" style="gap:10px"><a class="btn pri block" href="#/sim/${id}">К практике</a><a class="btn ghost block" href="#/">К курсу</a></div>`;
+    setTimeout(()=>confetti(innerWidth/2,innerHeight*0.3,70),350);
+  }else if(PL.dead){
+    body=`<div class="result step-in"><span class="broken"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z"/></svg></span><h1>Жизни закончились</h1>
+      <p class="mut">Урок начнётся заново: перечитай теорию, а потом попробуй ещё раз. Ошибки учат лучше, чем кажется.</p></div>`;
+    foot=`<div class="stack" style="gap:10px"><a class="btn pri block" href="#/play/${id}/theory">Начать урок заново</a><button class="btn ghost block" data-act="retry">Сразу пересдать тест</button></div>`;
+  }else{
+    body=`<div class="result step-in"><div class="score">${PL.right}<small>/${n}</small></div><h1>Почти получилось</h1>
+      <p class="mut">Для зачёта нужно 80%, а получилось ${PL.pct}%. Разбери ошибки в теории и попробуй ещё раз.</p></div>`;
+    foot=`<div class="stack" style="gap:10px"><button class="btn pri block" data-act="retry">Пересдать тест</button><a class="btn ghost block" href="#/play/${id}/theory">Перечитать теорию</a></div>`;
+  }
+  $('#pb').innerHTML=body;pf.className='play-f';pf.innerHTML=foot;updHead();window.scrollTo(0,0);
+}
+
+/* =====================================================
+   Практика в эмуляторе
+   ===================================================== */
+function simView(id){
+  const x=id?byId(id):null;
+  if(id&&!x)return notFound();
+  if(x&&!unlocked(id))return `<a class="back" href="#/">${ic('left')}К курсу</a><div class="empty-note">${ic('lock')}<br><br>${esc(lockReason(id))}</div>`;
+  const l=x&&x.l,p=l?getP(id):{};
+  const head=l?`<a class="back" href="#/lesson/${id}">${ic('left')}К уроку</a>
+    <div class="card task"><div class="row between"><h3>Практика · ${esc(l.title)}</h3>${p.task?'<span class="chip done">Закрыт</span>':''}</div><p>${inl(l.task.text)}</p>
+    ${l.task.steps?`<ol>${l.task.steps.map(s=>`<li>${inl(s)}</li>`).join('')}</ol>`:''}
+    ${l.task.sample?`<details><summary>Показать образец кода${ic('right')}</summary><div>${codeBlock(l.task.sample)}</div></details>`:''}</div>`
+    :`<h1 class="h-lg">Тренажёр 1С</h1><p class="mut" style="margin:8px 0 2px">Свободная практика: пробуй что угодно. Задания к урокам открываются со страницы урока.</p>`;
+  return `<div class="simpage" id="simpage">${head}<div id="simres"></div>
+    <div class="rot">${ic('phone')}Телефон удобнее держать горизонтально или открыть тренажёр на весь экран.</div>
+    <div class="simbar">${l?`<button class="btn pri sm" data-act="sim-check">Проверить задание</button>`:''}<button class="btn sm" data-act="sim-full">${ic('max')}На весь экран</button><button class="btn sm ghost" data-act="sim-reset">${ic('refresh')}Сбросить тренажёр</button>${l&&isAdmin()?`<button class="btn sm ghost" data-act="adm-task" data-id="${id}">Админ: засчитать</button>`:''}</div>
+    <div class="sim-frame"><iframe id="simif" src="trainer.html" title="Тренажёр 1С"></iframe></div>
+    <button class="btn dark sim-exit" data-act="sim-full" aria-label="Выйти из полного экрана">${ic('min')}</button>
+    ${l?`<button class="btn sim-task" data-act="sim-task" aria-label="Показать задание">${ic('book')}</button>`:''}</div>`;
+}
+/* в iPhone нет правой кнопки мыши: долгое нажатие превращаем в её нажатие внутри эмулятора, сам эмулятор не меняется */
+function shim(ifr){
+  let d,w;try{d=ifr.contentDocument;w=ifr.contentWindow}catch(e){return}
+  if(!d||!w||d.__shim)return;d.__shim=1;
+  try{const st=d.createElement('style');st.textContent='*{-webkit-touch-callout:none}';(d.head||d.documentElement).appendChild(st)}catch(e){}
+  let t=null,sx=0,sy=0,mute=0,fired=false;
+  d.addEventListener('touchstart',e=>{
+    if(e.touches.length!==1)return;
+    const T=e.touches[0],tg=e.target;sx=T.clientX;sy=T.clientY;fired=false;clearTimeout(t);
+    t=setTimeout(()=>{
+      t=null;fired=true;
+      try{tg.dispatchEvent(new w.MouseEvent('contextmenu',{bubbles:true,cancelable:true,clientX:sx,clientY:sy,view:w}))}catch(_){}
+      try{navigator.vibrate&&navigator.vibrate(12)}catch(_){}
+    },480);
+  },{passive:true});
+  d.addEventListener('touchmove',e=>{
+    const T=e.touches[0];
+    if(t&&Math.hypot(T.clientX-sx,T.clientY-sy)>10){clearTimeout(t);t=null}
+  },{passive:true});
+  d.addEventListener('touchend',e=>{
+    if(t){clearTimeout(t);t=null}
+    if(fired){fired=false;mute=Date.now()+700;if(e.cancelable)e.preventDefault()}
+  });
+  d.addEventListener('touchcancel',()=>{clearTimeout(t);t=null;fired=false});
+  w.addEventListener('click',e=>{if(Date.now()<mute){e.stopImmediatePropagation();e.preventDefault()}},true);
+}
+function afterSim(){
+  const f=$('#simif');if(!f)return;
+  f.addEventListener('load',()=>shim(f));
+}
+function toggleFull(){
+  const s=$('#simpage');if(!s)return;
+  const on=s.classList.toggle('sim-full');
+  document.body.style.overflow=on?'hidden':'';
+  document.body.toggleAttribute('data-focus',on);
+  const w=$('.vwrap');if(w)w.classList.remove('v-fwd','v-back');
+  if(on)window.scrollTo(0,0);
+}
+function simTask(){
+  const x=byId(UI.R.a);if(!x)return;const t=x.l.task;
+  openSheet(`<h3>Задание</h3><p>${inl(t.text)}</p>${t.steps?`<ol class="miss">${t.steps.map(s=>`<li>${inl(s)}</li>`).join('')}</ol>`:''}${t.sample?`<details class="task"><summary style="cursor:pointer;font-weight:700">Образец кода</summary><div style="margin-top:10px">${codeBlock(t.sample)}</div></details>`:''}<button class="btn pri block" data-act="sim-check-full">Проверить задание</button>`);
+}
+function simCheck(){
+  const id=UI.R.a,x=byId(id);if(!x)return;
+  const cfg=LS.get('r1c_trainer_config',{})||{};
+  cfg.objects=cfg.objects||[];cfg.documents=cfg.documents||[];cfg.records=cfg.records||{};cfg.registers=cfg.registers||{};cfg.enums=cfg.enums||{};
+  let miss;
+  try{miss=x.l.task.check(cfg)}catch(e){miss=['Не получилось проверить: '+e.message]}
+  const box=$('#simres');
+  if(miss.length){
+    box.innerHTML=`<div class="msg err" style="margin-bottom:12px"><b>Пока не хватает:</b><ul class="miss">${miss.map(m=>`<li>${esc(m)}</li>`).join('')}</ul></div>`;
+    box.scrollIntoView({behavior:calm()?'auto':'smooth',block:'center'});
+    return;
+  }
+  const first=!getP(id).task,nxt=nextAfter(id);
+  setP(id,{task:true});
+  if(first){addXP(50);step(3);log('Практика выполнена: '+id)}
+  box.innerHTML=`<div class="card edge" style="margin-bottom:12px;display:flex;flex-direction:column;gap:12px;align-items:flex-start"><span class="stamp slam">Закрыт</span><b>Задание выполнено${first?' · +50 XP':''}</b>
+    <div class="row" style="gap:8px;flex-wrap:wrap">${nxt?`<a class="btn pri sm" href="#/lesson/${nxt.l.id}">Следующий урок</a>`:''}<a class="btn ghost sm" href="#/">К курсу</a></div></div>`;
+  const r=box.getBoundingClientRect();confetti(r.left+r.width/2,Math.max(80,r.top+30),64);
+  box.scrollIntoView({behavior:calm()?'auto':'smooth',block:'center'});
+  chrome(UI.R);
+}
+
+/* =====================================================
+   Заставка в духе кино-логотипа: значок «1С» рисуется, камера влетает
+   внутрь, значок рассыпается на полосы света, чёрный экран, сайт.
+   Показывается при открытии сайта и после входа.
+   ===================================================== */
+let AU=null;
+/* звук можно запускать только из нажатия пальцем: поэтому «готовим» его заранее */
+function soundPrime(){
+  if(PREF.sound===false)return;
+  try{
+    const C=window.AudioContext||window.webkitAudioContext;if(!C)return;
+    if(!AU)AU=new C();
+    if(AU.state==='suspended')AU.resume();
+  }catch(e){AU=null}
+}
+function tone(f,t,d,v,type){
+  const c=AU,o=c.createOscillator(),g=c.createGain();
+  o.type=type||'sine';o.frequency.setValueAtTime(f,t);
+  g.gain.setValueAtTime(.0001,t);
+  g.gain.exponentialRampToValueAtTime(v,t+.04);
+  g.gain.exponentialRampToValueAtTime(.0001,t+d);
+  o.connect(g);g.connect(c.destination);o.start(t);o.stop(t+d+.05);
+}
+/* «та-дам»: короткий удар, длинный низкий удар, нарастающий свет */
+function soundIntro(){
+  if(PREF.sound===false||!AU)return;
+  try{
+    const t=AU.currentTime+.04;
+    tone(110,t+.38,.5,.2,'triangle');tone(220,t+.38,.45,.09,'sine');tone(55,t+.38,.55,.22,'sine');
+    tone(82.4,t+1.12,2.1,.26,'triangle');tone(164.8,t+1.12,1.8,.11,'sine');tone(41.2,t+1.12,2.2,.26,'sine');
+    const o=AU.createOscillator(),g=AU.createGain();
+    o.type='sawtooth';o.frequency.setValueAtTime(180,t+1.5);o.frequency.exponentialRampToValueAtTime(1900,t+2.7);
+    g.gain.setValueAtTime(.0001,t+1.5);g.gain.exponentialRampToValueAtTime(.05,t+2.2);g.gain.exponentialRampToValueAtTime(.0001,t+3.1);
+    o.connect(g);g.connect(AU.destination);o.start(t+1.5);o.stop(t+3.2);
+    /* блеск, когда значок рассыпается на свет */
+    [1568,2093,2637,3136].forEach((f,k)=>tone(f,t+2.35+k*.07,.7,.025,'sine'));
+  }catch(e){}
+}
+
+/* ---------- картинка ---------- */
+const IN_T=3.9;                                   /* всего секунд */
+const IN_PAL=['#FFD800','#FFA81F','#F0523A','#E0457B','#8A5CFF','#2F6BFF'];
+const inClamp=(x,a=0,b=1)=>x<a?a:x>b?b:x;
+const inEO=x=>1-Math.pow(1-inClamp(x),3), inEI=x=>Math.pow(inClamp(x),2.4), inIO=x=>{x=inClamp(x);return x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2};
+const IN_R=(i)=>{const x=Math.sin(i*127.1+311.7)*43758.5453;return x-Math.floor(x)};
+/* знак «1С»: стойка с флажком и кольцо с вырезом справа; размер 100×100 */
+function inGlyph(c,p,fold){
+  /* стойка «1»: открывается сверху вниз */
+  c.save();c.beginPath();c.rect(-5,-5,110,-5+(p.stem*112));c.clip();
+  let g=c.createLinearGradient(20,0,38,0);g.addColorStop(0,'#FFE866');g.addColorStop(.55,'#FFD21A');g.addColorStop(1,'#E3A100');
+  c.fillStyle=g;c.fillRect(20,10,18,80);
+  c.restore();
+  /* флажок */
+  c.save();c.beginPath();c.rect(-5,-5,110,-5+(p.flag*112));c.clip();
+  g=c.createLinearGradient(8,10,30,36);g.addColorStop(0,'#FFCB0F');g.addColorStop(1,'#C98A00');
+  c.fillStyle=g;c.beginPath();c.moveTo(20,10);c.lineTo(38,10);c.lineTo(38,22);c.lineTo(20,38);c.lineTo(8,32);c.closePath();c.fill();
+  c.restore();
+  /* кольцо «С» */
+  if(p.ring>0){
+    const a0=-.2*Math.PI,a1=a0-p.ring*1.6*Math.PI;
+    g=c.createLinearGradient(0,10,0,90);g.addColorStop(0,'#FFE45A');g.addColorStop(.5,'#FFC800');g.addColorStop(1,'#D58F00');
+    c.lineWidth=18;c.strokeStyle=g;c.lineCap='butt';
+    c.beginPath();c.arc(70,50,31,a0,a1,true);c.stroke();
+    /* складки ленты: тёмные грани в местах загиба */
+    if(fold>0){
+      c.globalAlpha=.42*fold;c.fillStyle='#8A5A00';
+      c.beginPath();c.moveTo(70+22*Math.cos(a0),50+22*Math.sin(a0));c.lineTo(70+40*Math.cos(a0),50+40*Math.sin(a0));c.lineTo(70+40*Math.cos(a0)-9,50+40*Math.sin(a0)+13);c.closePath();c.fill();
+      c.beginPath();c.moveTo(70+22*Math.cos(.2*Math.PI),50+22*Math.sin(.2*Math.PI));c.lineTo(70+40*Math.cos(.2*Math.PI),50+40*Math.sin(.2*Math.PI));c.lineTo(70+40*Math.cos(.2*Math.PI)-9,50+40*Math.sin(.2*Math.PI)-13);c.closePath();c.fill();
+      c.globalAlpha=1;
+      c.fillStyle='rgba(120,70,0,'+(.3*fold)+')';c.fillRect(30,10,8,80);
+    }
+  }
+}
+function inColumns(c,W,H,t,n){
+  const t0=2.15,w=W/n;
+  c.save();c.globalCompositeOperation='lighter';
+  for(let i=0;i<n;i++){
+    const d=IR(i)*.42,s=(t-t0-d)/1.05;if(s<=0||s>=1)continue;
+    const k=.55+IR(i+91)*.75,x=i*w-w*.15;
+    const pos=inClamp(i/n+(IR(i+7)-.5)*.35),pf=pos*(IN_PAL.length-1),pi=Math.floor(pf),col=IN_PAL[pi],col2=IN_PAL[Math.min(pi+1,IN_PAL.length-1)];
+    const half=H*(.12+.62*inEO(s))*k,cy=H*.5-s*H*.18*k+(IR(i+3)-.5)*H*.06,a=Math.sin(Math.PI*Math.pow(s,.75))*.9;
+    const g=c.createLinearGradient(0,cy-half,0,cy+half);
+    g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(.35,col);g.addColorStop(.62,col2);g.addColorStop(1,'rgba(0,0,0,0)');
+    c.globalAlpha=a;c.fillStyle=g;c.fillRect(x,cy-half,w*(1.1+IR(i+19)*.9),half*2);
+  }
+  c.restore();
+}
+function IR(i){return IN_R(i)}
+function introDraw(c,W,H,dpr,t){
+  c.setTransform(dpr,0,0,dpr,0,0);
+  c.fillStyle='#000';c.fillRect(0,0,W,H);
+  const u=Math.min(W*.46,H*.3)/100;               /* размер знака на старте */
+  /* знак появляется и рисуется */
+  const appear=inEO((t-.3)/.35);
+  const p={stem:inEO((t-.42)/.5),flag:inEO((t-.78)/.3),ring:inIO((t-.62)/.75)};
+  const fold=inClamp((t-1.05)/.35);
+  /* камера: после паузы влетаем внутрь */
+  const z=inEI((t-1.55)/1.0),Sf=Math.max(26,(W*.6)/(u*6.5)),S=Math.exp(Math.log(Sf)*z);
+  const fx=50+(31-50)*z,fy=50+(52-50)*z;
+  const breath=1+.035*inEO((t-.5)/1.1);
+  /* мягкое свечение за знаком */
+  if(appear>0&&z<1){
+    const r=Math.max(W,H)*.5,g=c.createRadialGradient(W/2,H/2,0,W/2,H/2,r);
+    g.addColorStop(0,'rgba(255,200,40,'+(.22*appear*(1-z))+')');g.addColorStop(1,'rgba(255,200,40,0)');
+    c.fillStyle=g;c.fillRect(0,0,W,H);
+  }
+  c.save();
+  c.globalAlpha=appear;
+  c.translate(W/2,H/2);c.scale(u*S*breath,u*S*breath);c.translate(-fx,-fy);
+  /* тень под лентой */
+  c.shadowColor='rgba(255,170,0,'+(.45*(1-z))+')';c.shadowBlur=26/Math.max(1,S*.4);
+  inGlyph(c,p,fold);
+  c.restore();
+  /* блик по знаку */
+  const sh=(t-1.2)/.55;
+  if(sh>0&&sh<1&&z<.05){
+    c.save();c.globalCompositeOperation='lighter';c.translate(W/2,H/2);c.scale(u,u);c.translate(-50,-50);
+    c.beginPath();c.rect(-5,-5,110,110);c.clip();
+    const x=-30+sh*160,g=c.createLinearGradient(x-14,0,x+14,0);
+    g.addColorStop(0,'rgba(255,255,255,0)');g.addColorStop(.5,'rgba(255,255,255,.35)');g.addColorStop(1,'rgba(255,255,255,0)');
+    c.fillStyle=g;c.transform(1,0,-.35,1,0,0);c.fillRect(x-14,-5,28,110);c.restore();
+  }
+  /* экран залит жёлтым: он гаснет, а изнутри вылетают полосы света */
+  const dim=inClamp((t-2.3)/.6);
+  if(dim>0){c.fillStyle='rgba(0,0,0,'+dim+')';c.fillRect(0,0,W,H)}
+  inColumns(c,W,H,t,W<600?44:78);
+  if(t>2.1&&t<3.1){
+    const k=Math.sin(Math.PI*inClamp((t-2.1)/1.0))*.28;
+    const g=c.createRadialGradient(W/2,H/2,0,W/2,H/2,Math.max(W,H)*.6);
+    g.addColorStop(0,'rgba(255,240,200,'+k+')');g.addColorStop(1,'rgba(255,240,200,0)');c.fillStyle=g;c.fillRect(0,0,W,H);
+  }
+}
+function introHTML(greet){
+  return `<canvas class="in-cv"></canvas>${greet?`<div class="in-hi">${greet}</div>`:''}`;
+}
+let introEl=null;
+function introPlay(o={}){
+  if(calm())return false;
+  const el=introEl&&introEl.isConnected?introEl:$('#intro');
+  if(!el)return false;
+  el.className='intro go';el.style.opacity='';el.innerHTML=introHTML(o.greet?esc(o.greet):'');
+  el.style.display='block';introEl=el;
+  if(o.sound)soundIntro();
+  const cv=el.querySelector('canvas'),ctx=cv.getContext('2d');
+  const dpr=Math.min(2,window.devicePixelRatio||1),W=window.innerWidth,H=window.innerHeight;
+  cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);cv.style.width=W+'px';cv.style.height=H+'px';
+  let fin=false,t0=null,raf=0;
+  const done=()=>{if(fin)return;fin=true;cancelAnimationFrame(raf);el.classList.remove('go');el.innerHTML='';el.style.display='none';el.style.opacity='';el.onclick=null;if(o.after)o.after()};
+  const frame=ts=>{
+    if(fin)return;if(t0===null)t0=ts;
+    const t=(ts-t0)/1000;
+    introDraw(ctx,W,H,dpr,t);
+    if(t>IN_T-.5)el.style.opacity=String(Math.max(0,1-(t-(IN_T-.5))/.5));
+    if(t>=IN_T){done();return}
+    raf=requestAnimationFrame(frame);
+  };
+  raf=requestAnimationFrame(frame);
+  el.onclick=done;
+  setTimeout(done,IN_T*1000+900);
+  return true;
+}
+
+/* =====================================================
+   Игры про 1С: Слово дня, Код-раннер, Босс-битва,
+   Собери код, Мемори. Общий каркас — вначале.
+   ===================================================== */
+const GAMES=[
+  {id:'word',e:'🔤',t:'Слово дня 1С',tag:'Слова',d:'Одно слово в день. Угадай термин 1С за 6 попыток по подсказке.',c:'#16794A'},
+  {id:'runner',e:'🏃',t:'Код-раннер',tag:'Реакция',d:'Беги по трём дорожкам: лови настоящий код 1С и уворачивайся от чужого синтаксиса.',c:'#2B4BDB'},
+  {id:'boss',e:'🐛',t:'Босс-битва: Баг-монстр',tag:'Знания',d:'Отвечай на вопросы из уроков и бей босса. Ошибёшься — он ударит в ответ.',c:'#D6291F'},
+  {id:'build',e:'🧩',t:'Собери код',tag:'Логика',d:'Собери строку кода или запроса из кусочков. Лишние кусочки — ловушки.',c:'#E07B16'},
+  {id:'memo',e:'🃏',t:'Мемори: термин — смысл',tag:'Память',d:'Переворачивай карточки и находи пары: термин и его значение.',c:'#7A5CE0'}
+];
+const gameDef=id=>GAMES.find(g=>g.id===id);
+const GM={t:[],kd:null,raf:0,off:[]};
+function gameStop(){
+  GM.t.forEach(id=>{clearTimeout(id);clearInterval(id)});GM.t=[];
+  if(GM.kd){document.removeEventListener('keydown',GM.kd);GM.kd=null}
+  if(GM.raf){cancelAnimationFrame(GM.raf);GM.raf=0}
+  GM.off.forEach(f=>{try{f()}catch(e){}});GM.off=[];
+}
+const stage=()=>$('#gstage');
+const gmTimer=(fn,ms)=>{const id=setInterval(()=>{if(stage())fn()},ms);GM.t.push(id);return id};
+const gmLater=(fn,ms)=>{const id=setTimeout(()=>{if(stage())fn()},ms);GM.t.push(id);return id};
+const gmKeys=fn=>{if(GM.kd)document.removeEventListener('keydown',GM.kd);GM.kd=e=>{if(e.metaKey||e.ctrlKey||e.altKey)return;fn(e)};document.addEventListener('keydown',GM.kd)};
+const gmOn=(el,ev,fn,opt)=>{el.addEventListener(ev,fn,opt);GM.off.push(()=>el.removeEventListener(ev,fn,opt))};
+const buzz=ms=>{try{navigator.vibrate&&navigator.vibrate(ms)}catch(e){}};
+const DBG=()=>!!window.__GMDEBUG;
+const hearts3=(n,total=3)=>Array.from({length:total},(_,k)=>`<span class="hrt ${k<n?'':'off'}">${heartSvg}</span>`).join('');
+const retrig=(el,cls)=>{if(!el)return;el.classList.remove(cls);void el.offsetWidth;el.classList.add(cls)};
+const GAME_START={};
+function gameMount(id){gameStop();if(GAME_START[id])GAME_START[id]()}
+
+function gamesView(){
+  const s=STAT(),used=(s.gx&&s.gx.d===today())?s.gx.n:0,left=Math.max(0,GXP_CAP-used),pc=Math.round(used/GXP_CAP*100);
+  const wd=wordDay();
+  const meta=g=>{
+    const r=GR(g.id);
+    if(g.id==='word'){
+      if(wd.done)return wd.win?`<span class="gm-st ok">Сегодня угадано за ${wd.rows.length} из 6</span>`:`<span class="gm-st bad">Сегодня не угадано</span>`;
+      return `<span class="gm-st new">${wd.rows.length?'Начато — доиграй':'Сегодняшнее слово ждёт'}</span>`;
+    }
+    return r.plays?`<span class="gm-st">Рекорд: <b>${r.best}</b> · сыграно: ${r.plays}</span>`:`<span class="gm-st">Ещё не играл</span>`;
+  };
+  return `<h1 class="h-lg">Игры</h1>
+  <p class="mut" style="margin:6px 0 16px">Короткие игры про 1С: тренируй термины и код между уроками.</p>
+  <div class="card gm-cap"><div class="row between"><b>Опыт за игры сегодня</b><span class="chip ${left?'':'done'}">${used} из ${GXP_CAP} XP</span></div>
+    <div class="gm-bar" style="margin:10px 0 0"><i style="width:${pc}%"></i></div>
+    ${left?'':'<div class="mut sm" style="margin-top:8px">Лимит на сегодня выбран. Играть можно дальше — рекорды считаются, опыт придёт завтра.</div>'}</div>
+  <div class="gm-list">${GAMES.map(g=>`<a class="gm-card" href="#/games/${g.id}" style="--gc:${g.c}"><span class="gm-ico">${g.e}</span><span class="gm-tx"><b>${g.t}</b><small>${g.d}</small><span class="gm-meta"><span class="gm-tag">${g.tag}</span>${meta(g)}</span></span>${ic('right')}</a>`).join('')}</div>
+  ${questsHTML()}`;
+}
+function gameView(id){
+  if(!gameDef(id))return notFound();
+  return `<a class="back" href="#/games">${ic('left')}Игры</a><div id="gstage" class="gm gm-${id}"></div>`;
+}
+
+function gmIntro(g,rules,go){
+  const r=GR(g.id);
+  stage().innerHTML=`<div class="card edge gm-intro" style="--gc:${g.c}"><div class="gm-big">${g.e}</div><h1>${g.t}</h1>
+  <ul class="gm-rules">${rules.map(x=>`<li>${x}</li>`).join('')}</ul>
+  ${r.plays?`<div class="mut sm">Твой рекорд: <b>${r.best}</b></div>`:''}
+  <button class="btn pri block" id="gmGo">Играть</button></div>`;
+  $('#gmGo').onclick=()=>go();
+  gmKeys(e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go()}});
+}
+const gmXpLine=(res,txtNo)=>!res?'':`<div class="gm-xp${res.give>0?'':' no'}">${res.give>0?`+${res.give} XP`:res.left<=0?'Лимит опыта за игры на сегодня исчерпан':(txtNo||'Опыт даётся за результат получше — попробуй ещё раз')}${res.give>0&&res.left>0?` · сегодня можно взять ещё ${res.left}`:''}</div>`;
+/* итог: res — ответ gameFinish (или null для тренировки без опыта) */
+function gmResult(g,score,res,lines,o){
+  o=o||{};gameStop();
+  const xp=gmXpLine(res);
+  const rec=res&&res.record;
+  stage().innerHTML=`<div class="card edge gm-res" style="--gc:${g.c}"><div class="gm-big">${o.emoji||(rec?'🏆':g.e)}</div>
+  <div class="mut sm">${o.title||(rec?'Новый рекорд!':'Игра окончена')}</div><div class="gm-score">${o.big!=null?o.big:score}</div>
+  ${res||o.sub?`<div class="mut sm">${o.sub||('Рекорд: '+res.best)}</div>`:''}
+  ${lines?`<div class="gm-lines">${lines}</div>`:''}${o.extra||''}
+  ${xp}
+  <button class="btn pri block" id="gmAgain">${o.again||'Сыграть ещё раз'}</button><a class="btn ghost block" href="#/games" style="text-decoration:none">К играм</a></div>`;
+  const again=o.onAgain||(()=>GAME_START[g.id]());
+  $('#gmAgain').onclick=again;
+  gmKeys(e=>{if(e.key==='Enter'){e.preventDefault();again()}});
+  if(rec&&res.best>0)confetti(innerWidth/2,innerHeight*.35,60);
+}
+const gmStat=(a,b)=>`<div><b>${a}</b><span>${b}</span></div>`;
+
+/* ======================= 1. КОД-РАННЕР ======================= */
+/* настоящий код 1С — его надо ловить */
+const RN_OK=['Если','Тогда','КонецЕсли;','ИначеЕсли','Иначе','Процедура','КонецПроцедуры','Функция','КонецФункции','Возврат','Цикл','КонецЦикла;','Для Каждого','Истина','Ложь','Новый','Перем','Попытка','Исключение','И','ИЛИ','НЕ','Сообщить()','&НаКлиенте','&НаСервере','Неопределено','Экспорт','<>','Пока','Прервать;','Знач','Записать()'];
+/* синтаксис из других языков — от него надо уворачиваться */
+const RN_BAD=[
+  ['==','В 1С сравнивают одним знаком «=».'],
+  ['!=','«Не равно» в 1С пишется «<>».'],
+  ['&&','«И» в 1С пишут словом: И.'],
+  ['||','«Или» в 1С пишут словом: ИЛИ.'],
+  ['return','Из функции значение возвращает слово «Возврат».'],
+  ['function','В 1С это слово «Функция».'],
+  ['true','Логическое «да» — Истина.'],
+  ['false','Логическое «нет» — Ложь.'],
+  ['else if','В 1С пишут слитно: ИначеЕсли.'],
+  ['var','Переменную объявляют словом «Перем».'],
+  ['print()','Сообщение выводят процедурой Сообщить().'],
+  ['{ }','Блоки в 1С закрывают словами: КонецЕсли, КонецЦикла.'],
+  ['КонецИф','Условие закрывается словом «КонецЕсли».'],
+  ['Вернуть','Правильно «Возврат».'],
+  ['Цыкл','Опечатка: слово пишется «Цикл».'],
+  ['foreach','В 1С: Для Каждого … Из … Цикл.'],
+  ['x++','В 1С нет «++»: пишут Х = Х + 1;'],
+  ['+=','В 1С нет «+=»: пиши Итого = Итого + Сумма;'],
+  ['int x;','В 1С тип не объявляют: достаточно Х = 5;'],
+  ['!Условие','«Не» в 1С — слово НЕ, а не «!».'],
+  ['Сообщить;','У процедуры скобки обязательны: Сообщить(Текст);'],
+  ['КонецФункция','Правильно «КонецФункции».'],
+  ['ЭндЕсли','Условие закрывается словом «КонецЕсли».'],
+  ['&НаСервер','Директива называется «&НаСервере».']
+];
+const RN_GATES=[
+  {q:'«Не равно» в 1С пишется:',o:['<>','!=','=/='],a:0,w:'В 1С «не равно» — «<>». Знак «!=» из других языков.'},
+  {q:'Что закрывает условие?',o:['КонецЕсли;','Конец;','EndIf;'],a:0,w:'Блок «Если … Тогда» закрывается словом КонецЕсли.'},
+  {q:'Логическое «да»:',o:['Истина','Да','True'],a:0,w:'В типе Булево два значения: Истина и Ложь.'},
+  {q:'Код на сервере помечают:',o:['&НаСервере','&НаСервер','&Сервер'],a:0,w:'Директива пишется «&НаСервере» — с окончанием «е».'},
+  {q:'Из функции значение вернёт:',o:['Возврат','Вернуть','Return'],a:0,w:'Результат функции задаёт слово «Возврат».'},
+  {q:'Комментарий в коде 1С:',o:['// текст','# текст','-- текст'],a:0,w:'Комментарий начинается с двух косых черт.'},
+  {q:'Склеить две строки:',o:['"а" + "б"','"а" & "б"','"а" . "б"'],a:0,w:'Строки в 1С склеивают плюсом.'},
+  {q:'Дробное число в коде:',o:['12.5','12,5','12;5'],a:0,w:'Дробную часть отделяют точкой.'},
+  {q:'Объявить переменную:',o:['Перем Х;','Var Х;','Dim Х;'],a:0,w:'Переменную объявляет слово «Перем».'},
+  {q:'Сработает до записи элемента:',o:['ПередЗаписью','ПослеЗаписи','ПриОткрытии'],a:0,w:'ПередЗаписью вызывается до сохранения: тут можно поставить Отказ.'},
+  {q:'Отменить запись:',o:['Отказ = Истина;','Отказ = Да;','Стоп = Истина;'],a:0,w:'Параметру Отказ присваивают Истина — платформа отменит запись.'},
+  {q:'Дату в коде пишут:',o:['\'20250131\'','"31.01.2025"','#31.01.2025#'],a:0,w:'Дату пишут в апострофах: \'20250131\'.'},
+  {q:'Что закрывает процедуру?',o:['КонецПроцедуры','КонецПроцедура','Конец'],a:0,w:'Процедура заканчивается словом «КонецПроцедуры».'},
+  {q:'Где хранят остатки товаров?',o:['Регистр накопления','Справочник','Перечисление'],a:0,w:'Остатки и обороты считает регистр накопления.'},
+  {q:'Где хранят список товаров?',o:['Справочник','Регистр накопления','Константа'],a:0,w:'Справочник — постоянный список: товары, клиенты, сотрудники.'},
+  {q:'Продажа — это объект:',o:['Документ','Справочник','Константа'],a:0,w:'Событие с датой — документ.'},
+  {q:'Фиксированный список статусов:',o:['Перечисление','Документ','Отчёт'],a:0,w:'Заранее заданные значения хранит перечисление.'},
+  {q:'Режим для разработчика:',o:['Конфигуратор','Предприятие','Кластер'],a:0,w:'Объекты и код создают в Конфигураторе.'},
+  {q:'Режим для пользователя:',o:['Предприятие','Конфигуратор','Отладчик'],a:0,w:'Работают с данными в режиме «Предприятие».'},
+  {q:'Одно значение на всю базу:',o:['Константа','Справочник','Регистр сведений'],a:0,w:'Константа хранит одно значение, например название фирмы.'},
+  {q:'История окладов по датам:',o:['Регистр сведений','Константа','Перечисление'],a:0,w:'Регистр сведений хранит значения «по состоянию на дату».'},
+  {q:'Цикл со счётчиком:',o:['Для Сч = 1 По 10 Цикл','Для Сч = 1 До 10 Цикл','Для Сч от 1 до 10'],a:0,w:'В заголовке цикла — слово «По».'},
+  {q:'Присваивание в 1С:',o:['Х = 5;','Х := 5;','Х <- 5;'],a:0,w:'Присваивают знаком «=».'},
+  {q:'Перебор строк таблицы:',o:['Для Каждого Стр Из Товары Цикл','Для Каждого Стр В Товары Цикл','foreach Стр Из Товары'],a:0,w:'«Для Каждого … Из … Цикл».'},
+  {q:'Создать запрос:',o:['Новый Запрос;','Создать Запрос;','Запрос();'],a:0,w:'Объекты создают словом «Новый».'},
+  {q:'Пока выборка не кончилась:',o:['Пока Выборка.Следующий() Цикл','Пока Выборка.Далее Цикл','Для Выборка Цикл'],a:0,w:'Метод Следующий() двигает выборку и говорит, есть ли ещё строки.'}
+];
+GAME_START.runner=function(){
+  const g=gameDef('runner');
+  gmIntro(g,[
+    'Беги по трём дорожкам. Навстречу летят кусочки кода.',
+    'Лови <b>настоящий код 1С</b>: Если, Тогда, Возврат… Уворачивайся от <b>чужого синтаксиса</b>: &&, return, ==.',
+    'Иногда на пути «ворота» с вопросом. Беги в дорожку с верным ответом.',
+    'Свайп или касание нужной дорожки. На компьютере — стрелки ← →. Пробел — пауза. 3 жизни.'
+  ],run);
+  function run(){
+    stage().innerHTML=`<div class="gm-top"><span class="pill gm-hearts" id="rnH"></span><span class="pill">${ic('bolt')}<b id="rnS">0</b></span><span class="pill rn-k" id="rnK">×1</span><button class="btn sm ghost rn-pause" id="rnP" aria-label="Пауза"><svg class="ic" viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></svg></button></div>
+    <div class="rn-q" id="rnQ"></div>
+    <div class="rn-wrap" id="rnW"><canvas id="rnC"></canvas><div class="rn-ov" id="rnO" hidden>Пауза<small>Нажми, чтобы продолжить</small></div></div>`;
+    const cv=$('#rnC'),cx=cv.getContext('2d'),Q=$('#rnQ'),OV=$('#rnO');
+    const FM=(getComputedStyle(document.documentElement).getPropertyValue('--f-m')||'').trim()||'ui-monospace,Menlo,Consolas,monospace';
+    const FB=(getComputedStyle(document.documentElement).getPropertyValue('--f-b')||'').trim()||'system-ui,sans-serif';
+    let W=0,H=0,DPR=1;
+    const fit=()=>{
+      const w=Math.max(260,Math.min(560,$('#rnW').clientWidth||360));
+      const h=Math.round(Math.max(340,Math.min(540,innerHeight-400)));
+      DPR=Math.min(2,window.devicePixelRatio||1);
+      W=w;H=h;cv.style.width=w+'px';cv.style.height=h+'px';cv.width=Math.round(w*DPR);cv.height=Math.round(h*DPR);
+    };
+    fit();gmOn(window,'resize',fit);
+    const PY=.8,RH=42;
+    const S={lane:1,px:null,lives:3,score:0,combo:0,t:0,rows:[],acc:0,gap:.5,sinceGate:0,ok:0,bug:0,gates:0,gok:0,pops:[],shake:0,flash:0,paused:false,over:false,dist:0,qOff:0};
+    const laneX=l=>(l+.5)*W/3;
+    S.px=laneX(1);
+    const bag={ok:shuffle(RN_OK),bad:shuffle(RN_BAD),gate:shuffle(RN_GATES)};
+    const take=k=>{const b=bag[k];if(!b.length)bag[k]=shuffle(k==='ok'?RN_OK:k==='bad'?RN_BAD:RN_GATES);return bag[k].pop()};
+    const speed=()=>(.34+.2*Math.min(1,S.t/100)+.14*Math.min(1,Math.max(0,S.t-100)/60));
+    const hud=()=>{
+      $('#rnH').innerHTML=hearts3(S.lives);$('#rnS').textContent=S.score;
+      const m=Math.min(4,1+Math.floor(S.combo/5));$('#rnK').textContent='×'+m;$('#rnK').classList.toggle('hot',m>1);
+    };
+    const say=(t,cls)=>{Q.className='rn-q '+(cls||'');Q.innerHTML='<div>'+t+'</div>';retrig(Q,'pop')};
+    const pop=(lane,txt,col)=>S.pops.push({x:laneX(lane),y:PY,t:0,txt,col});
+    function spawn(){
+      S.sinceGate++;
+      if(S.sinceGate>=5&&(Math.random()<.55||S.sinceGate>=7)){
+        const q=take('gate'),order=shuffle([0,1,2]),cells=order.map((oi,lane)=>({lane,txt:q.o[oi],ok:oi===q.a}));
+        S.rows.push({y:-.06,k:'g',q,cells,done:false});S.sinceGate=0;S.gap=.62;S.qOff=0;
+        say(`<span>Ворота:</span> ${esc(q.q)}`,'q');
+        return;
+      }
+      const lanes=shuffle([0,1,2]);
+      const nb=S.t<12?(Math.random()<.65?1:0):S.t<30?(Math.random()<.7?1:2):(Math.random()<.45?1:2);
+      const ng=nb>=2?(Math.random()<.5?1:0):(Math.random()<.65?1:2);
+      const cells=[];
+      for(let i=0;i<nb;i++){const b=take('bad');cells.push({lane:lanes[i],txt:b[0],ok:false,why:b[1]})}
+      for(let i=0;i<ng&&nb+i<3;i++)cells.push({lane:lanes[nb+i],txt:take('ok'),ok:true});
+      if(!cells.length)cells.push({lane:lanes[0],txt:take('ok'),ok:true});
+      S.rows.push({y:-.06,k:'t',cells,done:false});
+      S.gap=.5-.09*Math.min(1,S.t/90);
+    }
+    function hurt(msg){
+      S.lives--;S.combo=0;S.shake=.28;S.flash=.35;buzz(45);say(msg,'bad');hud();
+      if(S.lives<=0){S.over=true;gmLater(finish,750)}
+    }
+    function hit(r){
+      const c=r.cells.find(c=>c.lane===S.lane);
+      if(r.k==='t'){
+        if(!c)return;
+        if(c.ok){S.combo++;const m=Math.min(4,1+Math.floor(S.combo/5)),p=5*m;S.score+=p;S.ok++;pop(S.lane,'+'+p,'#7CE0A5')}
+        else{S.bug++;pop(S.lane,'✗','#FF7468');hurt(`✗ <b>${esc(c.txt)}</b> — это не 1С. ${esc(RN_BAD.find(b=>b[0]===c.txt)[1])}`)}
+      }else{
+        S.gates++;
+        if(c.ok){S.gok++;S.combo+=2;S.score+=30;pop(S.lane,'+30','#7CE0A5');say(`✓ <b>${esc(c.txt)}</b>. ${esc(r.q.w)}`,'ok');}
+        else{pop(S.lane,'✗','#FF7468');hurt(`✗ Верно: <b>${esc(r.q.o[r.q.a])}</b>. ${esc(r.q.w)}`)}
+      }
+      hud();
+    }
+    function update(dt){
+      S.t+=dt;S.dist+=speed()*dt;
+      S.px+=(laneX(S.lane)-S.px)*Math.min(1,dt*20);
+      if(S.shake>0)S.shake-=dt;if(S.flash>0)S.flash-=dt;
+      S.acc+=speed()*dt;
+      if(S.acc>=S.gap){S.acc=0;spawn()}
+      S.rows.forEach(r=>{r.y+=speed()*dt;if(!r.done&&r.y>=PY){r.done=true;hit(r)}});
+      S.rows=S.rows.filter(r=>r.y<1.15);
+      S.pops.forEach(p=>p.t+=dt);S.pops=S.pops.filter(p=>p.t<.8);
+      if(S.t>=150&&!S.over){S.over=true;finish()}
+    }
+    const rr=(x,y,w,h,r)=>{cx.beginPath();cx.moveTo(x+r,y);cx.arcTo(x+w,y,x+w,y+h,r);cx.arcTo(x+w,y+h,x,y+h,r);cx.arcTo(x,y+h,x,y,r);cx.arcTo(x,y,x+w,y,r);cx.closePath()};
+    const fitTxt=(t,maxW,px)=>{let s=px;do{cx.font=`700 ${s}px ${FM}`;if(cx.measureText(t).width<=maxW)break;s--}while(s>9);return s};
+    function draw(){
+      cx.setTransform(DPR,0,0,DPR,0,0);
+      cx.clearRect(0,0,W,H);
+      const sh=S.shake>0&&!calm()?(Math.random()-.5)*7:0;
+      cx.save();cx.translate(sh,0);
+      const bg=cx.createLinearGradient(0,0,0,H);bg.addColorStop(0,'#0F1430');bg.addColorStop(1,'#1B2352');
+      cx.fillStyle=bg;cx.fillRect(-10,0,W+20,H);
+      /* разметка дороги */
+      cx.strokeStyle='rgba(140,160,255,.22)';cx.lineWidth=2;cx.setLineDash([14,16]);cx.lineDashOffset=-(S.dist*H*.9)%30;
+      for(let i=1;i<3;i++){cx.beginPath();cx.moveTo(i*W/3,0);cx.lineTo(i*W/3,H);cx.stroke()}
+      cx.setLineDash([]);
+      cx.strokeStyle='rgba(140,160,255,.07)';cx.lineWidth=1;
+      const off=(S.dist*H)%40;for(let y=-40+off;y<H;y+=40){cx.beginPath();cx.moveTo(0,y);cx.lineTo(W,y);cx.stroke()}
+      /* ряды */
+      const lw=W/3;
+      S.rows.forEach(r=>{
+        const y=r.y*H;
+        r.cells.forEach(c=>{
+          const gate=r.k==='g',pw=lw-(gate?10:18),ph=gate?RH+10:RH,x=laneX(c.lane)-pw/2;
+          rr(x,y-ph/2,pw,ph,12);
+          cx.fillStyle=gate?'#2A2A52':'#243061';cx.fill();
+          cx.lineWidth=gate?3:2;cx.strokeStyle=gate?'#FFD800':'#6C7BE0';cx.stroke();
+          const px=fitTxt(c.txt,pw-14,gate?15:15);cx.fillStyle='#F2F4FF';cx.textAlign='center';cx.textBaseline='middle';cx.fillText(c.txt,laneX(c.lane),y+1);
+        });
+      });
+      /* игрок */
+      const pw=46,py=PY*H;
+      cx.fillStyle='rgba(0,0,0,.35)';cx.beginPath();cx.ellipse(S.px,py+28,22,6,0,0,7);cx.fill();
+      rr(S.px-pw/2,py-pw/2,pw,pw,13);cx.fillStyle='#FFD800';cx.fill();cx.lineWidth=3;cx.strokeStyle='#10131C';cx.stroke();
+      cx.fillStyle='#10131C';cx.font=`800 21px ${FB}`;cx.textAlign='center';cx.textBaseline='middle';cx.fillText('1С',S.px,py+1);
+      cx.fillStyle='#E5372B';cx.beginPath();cx.arc(S.px+pw/2-3,py-pw/2+3,6,0,7);cx.fill();cx.lineWidth=2;cx.strokeStyle='#10131C';cx.stroke();
+      /* всплывающие очки */
+      S.pops.forEach(p=>{
+        const k=p.t/.8;cx.globalAlpha=1-k;cx.fillStyle=p.col;cx.font=`800 22px ${FB}`;cx.textAlign='center';cx.fillText(p.txt,p.x,p.y*H-34-k*46);
+      });cx.globalAlpha=1;
+      cx.restore();
+      if(S.flash>0){cx.fillStyle=`rgba(229,55,43,${Math.min(.4,S.flash)})`;cx.fillRect(0,0,W,H)}
+      if(DBG())cv.dataset.s=JSON.stringify({lane:S.lane,lives:S.lives,t:+S.t.toFixed(1),over:S.over,rows:S.rows.filter(r=>!r.done).map(r=>({y:+r.y.toFixed(3),k:r.k,c:r.cells.map(c=>({l:c.lane,ok:c.ok}))}))});
+    }
+    let last=0;
+    const loop=ts=>{
+      GM.raf=requestAnimationFrame(loop);
+      if(!last){last=ts;return}
+      const dt=Math.min(.05,(ts-last)/1000);last=ts;
+      if(!S.paused&&!S.over)update(dt);
+      draw();
+    };
+    const setLane=l=>{if(S.paused||S.over)return;S.lane=Math.max(0,Math.min(2,l))};
+    const pause=on=>{if(S.over)return;S.paused=on===undefined?!S.paused:on;OV.hidden=!S.paused;last=0};
+    $('#rnP').onclick=()=>pause();OV.onclick=()=>pause(false);
+    gmKeys(e=>{
+      const k=e.key;
+      if(k==='ArrowLeft'||k==='a'||k==='A'||k==='ф'||k==='Ф'){e.preventDefault();setLane(S.lane-1)}
+      else if(k==='ArrowRight'||k==='d'||k==='D'||k==='в'||k==='В'){e.preventDefault();setLane(S.lane+1)}
+      else if(k===' '||k==='Escape'||k==='p'){e.preventDefault();pause()}
+    });
+    /* свайпы и касания по дорожкам */
+    let sx=null,moved=false;
+    gmOn(cv,'pointerdown',e=>{sx=e.clientX;moved=false;if(S.paused)pause(false)});
+    gmOn(cv,'pointermove',e=>{if(sx===null)return;const dx=e.clientX-sx;if(Math.abs(dx)>26){moved=true;setLane(S.lane+(dx>0?1:-1));sx=e.clientX}});
+    gmOn(cv,'pointerup',e=>{
+      if(sx!==null&&!moved){const r=cv.getBoundingClientRect();setLane(Math.min(2,Math.floor((e.clientX-r.left)/(r.width/3))))}
+      sx=null;
+    });
+    gmOn(cv,'pointercancel',()=>{sx=null});
+    gmOn(document,'visibilitychange',()=>{if(document.hidden)pause(true)});
+    hud();say('Лови настоящий код 1С. Не задень чужой синтаксис!','');
+    GM.raf=requestAnimationFrame(loop);
+    function finish(){
+      if(!GM.raf&&!stage())return;
+      const res=gameFinish('runner',S.score,Math.min(25,Math.floor(S.score/40)));
+      gmResult(g,S.score,res,gmStat(S.ok,'кусочков кода')+gmStat(S.bug,'багов задето')+gmStat(S.gok+'/'+S.gates,'ворот верно'),S.t>=150&&S.lives>0?{title:'Смена окончена'}:null);
+    }
+  }
+};
+
+/* ======================= 2. СЛОВО ДНЯ ======================= */
+/* слова по 5–6 букв, порядок перемешан: слово дня = номер дня по кругу */
+const WD_WORDS=[
+  ['ОТЧЁТ','Объект, который только показывает данные: таблицей или диаграммой.'],
+  ['КЛИЕНТ','Бывает тонкий, толстый и веб. Это программа, в которой работает пользователь.'],
+  ['ПЕРЕМ','Слово, которым в коде объявляют переменную.'],
+  ['ЗАПРОС','Текст на особом языке, которым достают данные из базы: ВЫБРАТЬ … ИЗ …'],
+  ['МОДУЛЬ','Здесь пишут программу на языке 1С. Бывает у объекта, у формы и у всей конфигурации.'],
+  ['ТОГДА','Слово после условия: Если Сумма > 0 …'],
+  ['СКЛАД','Измерение регистра остатков: где именно лежит товар.'],
+  ['ИСТИНА','Одно из двух значений типа Булево. Второе — Ложь.'],
+  ['ФОРМА','Окно, в котором пользователь видит и вводит данные объекта.'],
+  ['СЕРВЕР','«Кухня» 1С: хранит данные и выполняет запросы.'],
+  ['КНОПКА','Элемент формы: нажал — и сработала команда.'],
+  ['ОТКАЗ','Параметр обработчика ПередЗаписью. Поставь Истина — запись отменится.'],
+  ['СТРОКА','Тип данных для текста. Значения пишут в двойных кавычках.'],
+  ['РЕСУРС','Поле регистра накопления: что именно считаем — штуки или рубли.'],
+  ['НОВЫЙ','Слово, которым создают объект: … Запрос; … Структура;'],
+  ['ССЫЛКА','Указатель на элемент справочника или документ в базе.'],
+  ['РЕЖИМ','Конфигуратор и Предприятие — два таких режима работы.'],
+  ['ЧИСЛО','Тип данных для количеств и сумм.'],
+  ['ДЕРЕВО','В Конфигураторе слева такое: в нём лежат объекты конфигурации.'],
+  ['ИНАЧЕ','Ветка условия, которая сработает, если проверка оказалась ложной.'],
+  ['ТОЧКА','Знак между «Объект» и «Цена»: Объект.Цена.'],
+  ['БУЛЕВО','Тип данных с двумя значениями: Истина и Ложь.'],
+  ['СПИСОК','Справочник — это постоянный такой: товары, клиенты, сотрудники.'],
+  ['КОНЕЦ','Слово в начале закрывающих команд: …Если, …Цикла, …Процедуры.'],
+  ['ЗАПИСЬ','Сохранение объекта в базу. Метод так и называется: Записать().']
+];
+const wdNorm=s=>String(s).toUpperCase().replace(/Ё/g,'Е');
+const wdEntry=d=>{const n=Math.floor(Date.UTC(+d.slice(0,4),+d.slice(5,7)-1,+d.slice(8,10))/864e5);return WD_WORDS[((n%WD_WORDS.length)+WD_WORDS.length)%WD_WORDS.length]};
+function wordDay(){
+  const r=GR('word'),t=today();
+  if(!r.day||r.day.d!==t)r.day={d:t,rows:[],done:false,win:false};
+  return r.day;
+}
+function wdEval(guess,ans){
+  const n=ans.length,res=Array(n).fill('a'),left={};
+  for(let i=0;i<n;i++){if(guess[i]===ans[i])res[i]='c';else left[ans[i]]=(left[ans[i]]||0)+1}
+  for(let i=0;i<n;i++){if(res[i]==='c')continue;if(left[guess[i]]>0){res[i]='p';left[guess[i]]--}}
+  return res;
+}
+const WD_KB=['ЙЦУКЕНГШЩЗХЪ','ФЫВАПРОЛДЖЭ','ЯЧСМИТЬБЮ'];
+const WD_CODE={KeyQ:'Й',KeyW:'Ц',KeyE:'У',KeyR:'К',KeyT:'Е',KeyY:'Н',KeyU:'Г',KeyI:'Ш',KeyO:'Щ',KeyP:'З',BracketLeft:'Х',BracketRight:'Ъ',KeyA:'Ф',KeyS:'Ы',KeyD:'В',KeyF:'А',KeyG:'П',KeyH:'Р',KeyJ:'О',KeyK:'Л',KeyL:'Д',Semicolon:'Ж',Quote:'Э',KeyZ:'Я',KeyX:'Ч',KeyC:'С',KeyV:'М',KeyB:'И',KeyN:'Т',KeyM:'Ь',Comma:'Б',Period:'Ю'};
+const wdCopy=txt=>{
+  const done=()=>toast('Результат скопирован');
+  try{if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(txt).then(done,()=>wdCopyOld(txt,done));return}}catch(e){}
+  wdCopyOld(txt,done);
+};
+function wdCopyOld(txt,done){
+  try{const t=document.createElement('textarea');t.value=txt;t.style.cssText='position:fixed;left:-999px;top:0';document.body.appendChild(t);t.select();document.execCommand('copy');t.remove();done()}catch(e){toast('Не получилось скопировать')}
+}
+GAME_START.word=function(){wordGame('daily')};
+function wordGame(mode){
+  const g=gameDef('word'),daily=mode==='daily';
+  const wd=wordDay();
+  let entry=daily?wdEntry(today()):pick(WD_WORDS.filter(w=>w[0]!==wdEntry(today())[0]));
+  const ans=entry[0],key=wdNorm(ans),n=key.length,hint=entry[1];
+  let rows=daily?wd.rows.slice():[],cur='',win=rows.includes(key),over=win||rows.length>=6,busy=false;
+  const ks={};
+  const rank={a:1,p:2,c:3};
+  rows.forEach(w=>wdEval(w,key).forEach((st,i)=>{if((rank[ks[w[i]]]||0)<rank[st])ks[w[i]]=st}));
+  stage().innerHTML=`<div class="card wd-hint" style="--gc:${g.c}"><div class="row between"><b>${daily?'Слово дня':'Тренировка'}</b><span class="chip">${n} ${plural(n,'буква','буквы','букв')}</span></div>
+    <p id="wdH"></p></div>
+    <div class="wd-board" id="wdB" style="--n:${n}"></div>
+    <div class="wd-msg" id="wdM" aria-live="polite"></div>
+    <div class="wd-kb" id="wdK"></div><div id="wdE"></div>`;
+  if(DBG())stage().dataset.ans=key;
+  const hintTxt=()=>`${esc(hint)}${rows.length>=3&&!over?`<span class="wd-h2">Первая буква: <b>${esc(ans[0])}</b></span>`:''}`;
+  const paintBoard=rev=>{
+    let h='';
+    for(let r=0;r<6;r++){
+      let cells='';
+      if(r<rows.length){
+        const ev=wdEval(rows[r],key);
+        for(let i=0;i<n;i++)cells+=`<i class="wd-c ${ev[i]}${rev===r?' rev':''}" style="--d:${i*.28}s"><b>${rows[r][i]}</b></i>`;
+      }else{
+        for(let i=0;i<n;i++){const ch=r===rows.length?cur[i]:'';cells+=`<i class="wd-c${ch?' f':''}"><b>${ch||''}</b></i>`}
+      }
+      h+=`<div class="wd-r" data-r="${r}">${cells}</div>`;
+    }
+    $('#wdB').innerHTML=h;
+    $('#wdH').innerHTML=hintTxt();
+  };
+  const paintKb=()=>{
+    $('#wdK').innerHTML=WD_KB.map((row,i)=>`<div class="wd-kr">${i===2?`<button class="wd-k wide" data-k="ENTER" aria-label="Ввод">Ввод</button>`:''}${[...row].map(ch=>`<button class="wd-k ${ks[ch]||''}" data-k="${ch}">${ch}</button>`).join('')}${i===2?`<button class="wd-k wide" data-k="BACK" aria-label="Стереть">⌫</button>`:''}</div>`).join('');
+  };
+  const msg=(t,bad)=>{const m=$('#wdM');m.textContent=t||'';m.className='wd-msg'+(bad?' bad':'')};
+  const shakeRow=()=>{const r=$(`.wd-r[data-r="${rows.length}"]`);retrig(r,'shake')};
+  const type=ch=>{if(over||busy||cur.length>=n)return;cur+=ch;paintBoard();msg('')};
+  const back=()=>{if(over||busy||!cur)return;cur=cur.slice(0,-1);paintBoard()};
+  const enter=()=>{
+    if(over||busy)return;
+    if(cur.length<n){msg(`Нужно ${n} ${plural(n,'буква','буквы','букв')} — пока ${cur.length}`,true);buzz(20);shakeRow();return}
+    const w=cur;rows.push(w);cur='';
+    const ev=wdEval(w,key);
+    ev.forEach((st,i)=>{if((rank[ks[w[i]]]||0)<rank[st])ks[w[i]]=st});
+    win=w===key;over=win||rows.length>=6;
+    if(daily){wd.rows=rows.slice();if(!over)save()}
+    busy=true;paintBoard(rows.length-1);msg('');
+    const wait=calm()?60:n*280+380;
+    gmLater(()=>{busy=false;paintKb();paintBoard();if(over)finish();else if(rows.length===3)msg('Открыта первая буква — смотри подсказку.')},wait);
+  };
+  const press=k=>{if(k==='ENTER')enter();else if(k==='BACK')back();else type(k)};
+  function shareTxt(){
+    const d=today();
+    const g=rows.map(w=>wdEval(w,key).map(s=>s==='c'?'🟩':s==='p'?'🟨':'⬛').join('')).join('\n');
+    return `1С Квест · Слово дня ${d.slice(8)}.${d.slice(5,7)} · ${win?rows.length:'X'}/6\n${g}`;
+  }
+  function endPanel(res,fresh){
+    const tries=rows.length,e=$('#wdE');
+    const wins=GR('word').wins||0,ws=GR('word').ws||0;
+    e.innerHTML=`<div class="card edge wd-end ${win?'win':'lose'}" style="--gc:${g.c}">
+      <div class="gm-big">${win?['🤯','🚀','🎯','😎','👍','😅'][Math.min(5,tries-1)]:'😵'}</div>
+      <h2>${win?(tries===1?'С первой попытки!':`Угадано за ${tries} из 6`):'Не угадано'}</h2>
+      <p class="mut">${win?'Слово':'Слово было'}: <b class="wd-ans">${esc(ans)}</b>. ${esc(hint)}</p>
+      ${daily?`<div class="gm-lines">${gmStat(wins,'слов угадано')}${gmStat(ws,'подряд')}${gmStat(GR('word').plays,'игр')}</div>${gmXpLine(res)}`:'<div class="mut sm">Тренировка — без опыта и рекордов.</div>'}
+      <div class="stack" style="gap:10px"><button class="btn pri block" id="wdCopy">Скопировать результат</button><button class="btn ghost block" id="wdPr">${daily?'Потренироваться на другом слове':'Ещё одно слово'}</button><a class="btn ghost block" href="#/games" style="text-decoration:none">К играм</a></div>
+      ${daily?'<div class="mut sm" style="text-align:center;margin-top:10px">Новое слово дня — завтра.</div>':''}</div>`;
+    $('#wdCopy').onclick=()=>wdCopy(shareTxt());
+    $('#wdPr').onclick=()=>{gameStop();wordGame('practice')};
+    if(fresh&&win)confetti(innerWidth/2,innerHeight*.35,50);
+    gmLater(()=>{const el=$('#wdE');if(el&&el.scrollIntoView)el.scrollIntoView({block:'nearest',behavior:calm()?'auto':'smooth'})},120);
+  }
+  function finish(fresh=true){
+    let res=null;
+    if(daily&&fresh){
+      const r=GR('word'),tries=rows.length,t=today();
+      wd.done=true;wd.win=win;
+      const extra={wins:(r.wins||0)+(win?1:0)};
+      if(win){extra.ws=(r.wl===dayKey(Date.now()-864e5)?(r.ws||0)+1:1);extra.wl=t}else extra.ws=0;
+      res=gameFinish('word',win?(7-tries)*100:0,win?[25,22,19,16,13,10][tries-1]:3,extra);
+    }
+    endPanel(res,fresh);
+    $('#wdM').textContent='';
+  }
+  paintBoard();paintKb();
+  gmOn($('#wdK'),'click',e=>{const b=e.target.closest('.wd-k');if(b)press(b.dataset.k)});
+  gmKeys(e=>{
+    if(e.key==='Enter'){e.preventDefault();enter();return}
+    if(e.key==='Backspace'){e.preventDefault();back();return}
+    let ch=null;
+    if(/^[А-Яа-яЁё]$/.test(e.key))ch=wdNorm(e.key);
+    else if(WD_CODE[e.code]&&!e.key.startsWith('Arrow'))ch=WD_CODE[e.code];
+    if(ch&&WD_KB.some(r=>r.includes(ch))){e.preventDefault();type(ch)}
+  });
+  if(over){if(daily&&!wd.done)finish();else endPanel(null,false)}
+  else if(rows.length)msg('Продолжай — это сегодняшнее слово.');
+}
+
+/* ======================= 3. БОСС-БИТВА ======================= */
+const BL_TYPES=[['cat','Справочник'],['doc','Документ'],['reg','Регистр'],['enum','Перечисление'],['rep','Отчёт']];
+const BL_WHY={
+  cat:'Справочник — постоянный список: кто и что у нас есть.',
+  doc:'Документ — событие с датой. Его проводят, и он оставляет след в регистрах.',
+  reg:'Регистр — хранилище цифр: остатки и обороты, которые копят документы.',
+  enum:'Перечисление — несколько готовых значений, которые не меняются.',
+  rep:'Отчёт ничего не хранит: он только показывает данные из регистров и справочников.'
+};
+const BL_ITEMS=[
+  ['Список сотрудников','cat'],['Каталог товаров','cat'],['Список клиентов','cat'],['Перечень складов','cat'],['Список банков','cat'],['Список валют','cat'],['Список поставщиков','cat'],['Единицы измерения: шт, кг, л','cat'],['Список организаций','cat'],['Список статей расходов','cat'],
+  ['Накладная на продажу','doc'],['Приходный кассовый ордер','doc'],['Заказ покупателя','doc'],['Поступление товаров','doc'],['Приказ о приёме на работу','doc'],['Счёт на оплату','doc'],['Акт выполненных работ','doc'],['Расходный кассовый ордер','doc'],['Бронь экскурсии на 12 июня','doc'],['Авансовый отчёт сотрудника','doc'],
+  ['Остатки товаров на складах','reg'],['История продаж по дням','reg'],['Курсы валют по датам','reg'],['Взаиморасчёты с клиентами','reg'],['Цены товаров на каждую дату','reg'],['Накопленная выручка по месяцам','reg'],['Остатки денег в кассе','reg'],
+  ['Способы оплаты: наличные / карта','enum'],['Статусы заказа: новый, оплачен, отгружен','enum'],['Пол: мужской / женский','enum'],['Дни недели','enum'],['Месяцы года','enum'],['Виды скидок: сезонная, накопительная','enum'],
+  ['Ведомость по остаткам товаров','rep'],['Отчёт по продажам за месяц','rep'],['Оборотно-сальдовая ведомость','rep'],['Рейтинг лучших менеджеров','rep'],['Анализ прибыли по товарам','rep'],['Отчёт по кассе за день','rep']
+];
+const BUGS=[
+  {c:['Если Сумма > 1000','    Скидка = 10;','Иначе','    Скидка = 0;','КонецЕсли;'],b:0,w:'После условия нужно слово «Тогда»: Если Сумма > 1000 Тогда.'},
+  {c:['Цена = 100;','Количество = 3','Сумма = Цена * Количество;','Сообщить(Сумма);'],b:1,w:'В конце каждой команды ставится точка с запятой. Без неё две строки слипаются.'},
+  {c:['Если Сумма == 1000 Тогда','    Сообщить("Ровно тысяча");','КонецЕсли;'],b:0,w:'В 1С сравнивают одним знаком «=». Двойное «==» — из других языков.'},
+  {c:['Если Статус != "Новый" Тогда','    Сообщить("Заказ уже в работе");','КонецЕсли;'],b:0,w:'«Не равно» в 1С пишется «<>», а не «!=».'},
+  {c:['Если Цена > 0 && Количество > 0 Тогда','    Сумма = Цена * Количество;','КонецЕсли;'],b:0,w:'Логическое «и» в 1С — слово И, а не &&.'},
+  {c:['Процедура Приветствие()',"    Сообщить('Привет, мир!');",'КонецПроцедуры'],b:1,w:'Строки в 1С пишут в двойных кавычках: "Привет, мир!".'},
+  {c:['Для Каждого Стр Из СписокТоваров','    Итого = Итого + Стр.Сумма;','КонецЦикла;'],b:0,w:'Заголовок цикла заканчивается словом «Цикл».'},
+  {c:['Функция ПосчитатьСумму(Цена, Количество)','    return Цена * Количество;','КонецФункции'],b:1,w:'Значение из функции возвращает слово «Возврат», а не return.'},
+  {c:['Процедура ПередЗаписью(Отказ)','    Если Не ЗначениеЗаполнено(Наименование) Тогда','        Отказ = Да;','    КонецЕсли;','КонецПроцедуры'],b:2,w:'«Да» в 1С не существует. Логические значения — Истина и Ложь.'},
+  {c:['Цена = 10;','Количество = 2;','Сообщить Цена * Количество;'],b:2,w:'Сообщить — процедура, значит, аргумент идёт в скобках: Сообщить(Цена * Количество);'},
+  {c:['Сумма = 0;','Для Каждого Стр Из Товары Цикл','    Сумма = Сумма + Стр.Цена;','КонецПроцедуры;'],b:3,w:'Цикл закрывается словом «КонецЦикла», а не «КонецПроцедуры».'},
+  {c:['Процедура ПоказатьИтог(Сумма)','    Сообщить("Итого: " & Сумма);','КонецПроцедуры'],b:1,w:'Строки склеивают плюсом, а число превращают в строку: "Итого: " + Строка(Сумма).'},
+  {c:['Элемент = Справочники.Товары.СоздатьЭлемент();','Элемент.Наименование = "Хлеб";','Элемент.Записать;'],b:2,w:'У метода всегда ставят скобки, даже пустые: Записать().'},
+  {c:['Цена = 12,5;','Количество = 4;','Сумма = Цена * Количество;'],b:0,w:'Дробные числа в коде пишут через точку: 12.5.'},
+  {c:['&НаСервер','Процедура ПосчитатьНаСервере()','    Сообщить("Считаю на сервере");','КонецПроцедуры'],b:0,w:'Директива называется &НаСервере — с окончанием «е».'},
+  {c:['Попытка','    Результат = 10 / Делитель;','Исключение','    Сообщить(ОписаниеОшибки());','КонецПопытка;'],b:4,w:'Блок заканчивается словом «КонецПопытки».'},
+  {c:['Для Сч = 1 До 10 Цикл','    Сообщить(Сч);','КонецЦикла;'],b:0,w:'В цикле со счётчиком пишут «По»: Для Сч = 1 По 10 Цикл.'},
+  {c:['Цена = 20;','Количество = 3;','Цена * Количество = Сумма;','Сообщить(Сумма);'],b:2,w:'Слева от «=» стоит то, чему присваиваем: Сумма = Цена * Количество;'},
+  {c:['Если Сумма > 1000 Тогда','    Скидка = 10;','Иначе Если Сумма > 500 Тогда','    Скидка = 5;','КонецЕсли;'],b:2,w:'Вторая ветка пишется слитно: ИначеЕсли.'},
+  {c:['Функция Двойное(Число)','    Возврат Число * 2;','КонецПроцедуры'],b:2,w:'Функция заканчивается словом «КонецФункции».'}
+];
+const BOSSES=[
+  {n:'Баг-монстр',e:'🐛',intro:'Я сломаю весь твой код!',hurt:['Ай! Мой синтаксис!','Откуда ты это знаешь?!','Фу, документация…'],hit:['Хе-хе, опечатка!','Забыл «Тогда»?','Ещё один баг для коллекции!'],die:'Меня… исправили…'},
+  {n:'Зациклившийся Цикл',e:'🌀',intro:'Ты не выйдешь отсюда. Никогда. Никогда…',hurt:['Меня остановили?!','КонецЦикла… нет!','Прервать;'],hit:['Крутимся дальше!','Ещё круг!','Бесконечность твоя!'],die:'Цикл завершён.'},
+  {n:'Гидра Отказа',e:'🐉',intro:'Отказ! Отказ! Отказ!',hurt:['Одна голова долой!','Проведено… против меня!','Грр, регистр!'],hit:['Запись отменена!','Не пройдёшь проведение!','Отказ = Истина!'],die:'Отказ… снят.'},
+  {n:'Призрак Неопределено',e:'👻',intro:'Бууу… а значения-то нет.',hurt:['Я не определён!','Значение нашлось?!','Исчезаю…'],hit:['Пустота!','Где твоё значение?','Бууу!'],die:'Заполнено. Я свободен.'},
+  {n:'Кракен Запросов',e:'🐙',intro:'Мои щупальца — в каждой таблице!',hurt:['Ай, индекс!','Выборка пуста!','Отпусти базу!'],hit:['СОЕДИНЕНИЕ!','Вложенный запрос!','Блокировка!'],die:'Запрос завершён.'}
+];
+function bossPool(){
+  const q=[],gb=[];
+  LESSONS.forEach(({l})=>l.test.forEach(t=>{
+    if(t.o&&t.o.length>=2)q.push({k:'q',q:t.q,o:t.o,a:t.a,e:t.e,w:t.w,code:t.code});
+    else if(t.t==='bug'&&t.code)gb.push({k:'g',q:t.q||'Найди строку с ошибкой:',code:t.code.split('\n'),a:t.a,e:t.e,w:t.w});
+  }));
+  BUGS.forEach(b=>gb.push({k:'g',q:'Найди строку с ошибкой:',code:b.c,a:b.b,e:b.w,w:b.w}));
+  const c=BL_ITEMS.map(([txt,k])=>({k:'c',txt,a:k}));
+  return {q:shuffle(q),g:shuffle(gb),c:shuffle(c)};
+}
+GAME_START.boss=function(){
+  const g=gameDef('boss');
+  gmIntro(g,[
+    'Перед тобой босс — Баг-монстр. У него 100 HP, у тебя 3 жизни.',
+    'Отвечай на вопросы из уроков, находи строку с ошибкой, определяй объекты 1С.',
+    '<b>Верно</b> — ты бьёшь босса (быстрее ответ — сильнее удар). <b>Ошибка или время вышло</b> — босс бьёт тебя.',
+    'Победишь — получишь опыт. После каждого ответа я объясню, как правильно. На компьютере: клавиши 1–5 и Enter.'
+  ],run);
+  function run(){
+    const boss=pick(BOSSES),pool=bossPool();
+    const PLAN=['q','q','g','q','c','q','g','c','q','g','q','c'];
+    let rd=0,hp=100,lives=3,combo=0,hits=0,miss=0,dmgSum=0,speedSum=0,locked=false,t0=0,limit=20000,cur=null,over=false;
+    const nextQ=()=>{
+      const kind=PLAN[rd%PLAN.length];
+      const arr=pool[kind];if(!arr.length)pool[kind]=kind==='q'?bossPool().q:kind==='g'?bossPool().g:bossPool().c;
+      return pool[kind].pop();
+    };
+    stage().innerHTML=`<div class="gm-top"><span class="pill gm-hearts" id="bsH"></span><span class="pill bs-rd" id="bsR"></span><span class="pill">${ic('bolt')}<b id="bsS">0</b></span></div>
+    <div class="bs-arena" id="bsA" style="--gc:${g.c}">
+      <div class="bs-bn"><b>${esc(boss.n)}</b><span id="bsHpT">100 HP</span></div>
+      <div class="bs-hp"><i id="bsHp"></i></div>
+      <div class="bs-fig"><div class="bs-em" id="bsE">${boss.e}</div><div class="bs-fl" id="bsFl"></div></div>
+      <div class="bs-say" id="bsSay">${esc(boss.intro)}</div>
+    </div>
+    <div class="gm-bar bs-time" id="bsTb"><i id="bsT"></i></div>
+    <div id="bsBody"></div>`;
+    const hud=()=>{
+      $('#bsH').innerHTML=hearts3(lives);$('#bsR').textContent='Раунд '+(rd+1);
+      $('#bsHp').style.width=Math.max(0,hp)+'%';$('#bsHpT').textContent=Math.max(0,hp)+' HP';
+      $('#bsS').textContent=dmgSum*2;
+    };
+    const say=t=>{const e=$('#bsSay');e.textContent=t;retrig(e,'pop')};
+    const floatTxt=(t,cls)=>{const f=document.createElement('span');f.className='bs-f '+cls;f.textContent=t;$('#bsFl').appendChild(f);setTimeout(()=>f.remove(),1000)};
+    const LIMS={q:22000,g:28000,c:12000};
+    function show(){
+      cur=nextQ();locked=false;t0=Date.now();limit=LIMS[cur.k];hud();
+      let h='';
+      if(cur.k==='q'){
+        cur.os=shuffle(cur.o.map((t,i)=>({t,i})));
+        h=`<div class="card bs-q"><span class="chip">Вопрос</span><h2>${inl(cur.q)}</h2>${cur.code?codeBlock(cur.code):''}
+        <div class="bs-opts">${cur.os.map((o,k)=>`<button class="bs-o" data-i="${o.i}"><small>${k+1}</small>${inl(o.t)}</button>`).join('')}</div></div>`;
+      }else if(cur.k==='g'){
+        h=`<div class="card bs-q"><span class="chip">Найди баг</span><h2>${inl(cur.q)}</h2>
+        <div class="code gm-code">${cur.code.map((l,k)=>`<button class="gm-ln" data-i="${k}"><span class="no">${k+1}</span><span class="tx">${hl(l)||'&#8203;'}</span></button>`).join('')}</div></div>`;
+      }else{
+        h=`<div class="card bs-q"><span class="chip">Объект 1С</span><h2>Чем это станет в 1С?</h2><div class="bs-item">${esc(cur.txt)}</div>
+        <div class="bs-opts c5">${BL_TYPES.map((t,k)=>`<button class="bs-o" data-i="${t[0]}"><small>${k+1}</small>${t[1]}</button>`).join('')}</div></div>`;
+      }
+      $('#bsBody').innerHTML=h+'<div id="bsX"></div>';
+      $$('.bs-o',stage()).forEach(b=>b.onclick=()=>pickAns(b.dataset.i,b));
+      $$('.gm-ln',stage()).forEach(b=>b.onclick=()=>pickAns(+b.dataset.i,b));
+      if(DBG()){const ok=String(cur.a);$$('.bs-o,.gm-ln',stage()).forEach(b=>{if(String(b.dataset.i)===ok)b.dataset.ok='1'})}
+    }
+    function pickAns(i,btn){
+      if(locked||over)return;locked=true;
+      const ok=cur.k==='c'?i===cur.a:+i===cur.a;
+      const left=Math.max(0,limit-(Date.now()-t0));
+      let expl;
+      if(cur.k==='q'){
+        $$('.bs-o',stage()).forEach(b=>{b.disabled=true;if(+b.dataset.i===cur.a)b.classList.add('good')});
+        if(!ok&&btn)btn.classList.add('wrong');
+        expl=ok?cur.e:`${cur.w||''} Верно: «${cur.o[cur.a]}». ${cur.e||''}`;
+      }else if(cur.k==='g'){
+        const lines=$$('.gm-ln',stage());lines.forEach(b=>b.disabled=true);
+        lines[cur.a].classList.add('good');if(!ok&&btn)btn.classList.add('wrong');
+        expl=ok?cur.e:`Ошибка была в строке ${cur.a+1}. ${cur.w||cur.e||''}`;
+      }else{
+        $$('.bs-o',stage()).forEach(b=>{b.disabled=true;if(b.dataset.i===cur.a)b.classList.add('good')});
+        if(!ok&&btn)btn.classList.add('wrong');
+        const nm=BL_TYPES.find(t=>t[0]===cur.a)[1];
+        expl=(ok?'Верно. ':`«${cur.txt}» — это ${nm}. `)+BL_WHY[cur.a];
+      }
+      resolve(ok,left,expl,i===-1);
+    }
+    function resolve(ok,left,expl,timeout){
+      let note;
+      if(ok){
+        const sp=Math.round(Math.max(0,Math.min(1,(left-limit*.45)/(limit*.55)))*6),dmg=12+sp+Math.min(6,combo*2);
+        combo++;hits++;hp-=dmg;dmgSum+=dmg;speedSum+=sp;
+        floatTxt('−'+dmg,'dmg');retrig($('#bsE'),'hit');say(pick(boss.hurt));
+        note=`<b>Удар −${dmg}!</b>${combo>1?` Серия ${combo}.`:''}`;
+      }else{
+        lives--;combo=0;miss++;buzz(40);
+        retrig($('#bsE'),'atk');retrig($('#bsA'),'hurt');say(timeout?'Время вышло — ха-ха!':pick(boss.hit));
+        note=timeout?'<b>Время вышло.</b>':'<b>Мимо.</b>';
+      }
+      hud();
+      const end=hp<=0||lives<=0;
+      $('#bsX').innerHTML=`<div class="gm-fb ${ok?'ok':'bad'}" style="margin-top:12px">${note} ${inl(expl||'')}</div>
+      <button class="btn pri block" id="bsN" style="margin-top:12px">${end?'К итогам':'Дальше'}</button>`;
+      $('#bsN').onclick=()=>next();
+      const nb=$('#bsN');if(nb&&nb.scrollIntoView)nb.scrollIntoView({block:'nearest',behavior:calm()?'auto':'smooth'});
+      if(end)over=true;
+    }
+    function next(){
+      if(over){finish();return}
+      rd++;show();
+    }
+    gmTimer(()=>{
+      if(locked||over)return;
+      const left=Math.max(0,limit-(Date.now()-t0));
+      $('#bsT').style.width=left/limit*100+'%';
+      $('#bsTb').classList.toggle('low',left<5000);
+      if(left<=0){locked=true;
+        if(cur.k==='q')$$('.bs-o',stage()).forEach(b=>{b.disabled=true;if(+b.dataset.i===cur.a)b.classList.add('good')});
+        else if(cur.k==='g'){const ls=$$('.gm-ln',stage());ls.forEach(b=>b.disabled=true);ls[cur.a].classList.add('good')}
+        else $$('.bs-o',stage()).forEach(b=>{b.disabled=true;if(b.dataset.i===cur.a)b.classList.add('good')});
+        const ans=cur.k==='q'?`Верно: «${cur.o[cur.a]}». ${cur.e||''}`:cur.k==='g'?`Ошибка была в строке ${cur.a+1}. ${cur.w||''}`:`«${cur.txt}» — это ${BL_TYPES.find(t=>t[0]===cur.a)[1]}. ${BL_WHY[cur.a]}`;
+        resolve(false,0,ans,true)}
+    },100);
+    gmKeys(e=>{
+      if(e.key==='Enter'||e.key===' '){const n=$('#bsN');if(n){e.preventDefault();n.click()}return}
+      const k=+e.key;if(!(k>=1&&k<=5)||locked)return;
+      const b=$$('.bs-o',stage())[k-1];if(b&&!b.disabled){e.preventDefault();b.click()}
+    });
+    function finish(){
+      const won=hp<=0;
+      const score=dmgSum*2+(won?lives*50+100:0);
+      const r=GR('boss'),extra={};
+      if(won){extra.won=(r.won||0)+1;if(miss===0)extra.clean=(r.clean||0)+1}
+      const want=won?Math.min(25,14+lives*4):Math.min(8,hits*2);
+      const res=gameFinish('boss',score,want,extra);
+      gmResult(g,score,res,gmStat(hits,'ударов')+gmStat(miss,'ошибок')+gmStat(lives,'жизней осталось'),
+        won?{emoji:boss.e==='🐛'?'🏅':'🏆',title:`«${boss.n}» побеждён!`}:{emoji:'💀',title:`«${boss.n}» оказался сильнее`});
+    }
+    hud();show();
+  }
+};
+
+/* ======================= 4. СОБЕРИ КОД ======================= */
+/* s — части строки по порядку (через |), x — лишние части-ловушки, e — пояснение */
+const BC_OWN=[
+  {q:'Выведи сообщение «Привет»:',s:'Сообщить|(|"Привет"|)|;',x:['Вывести','«Привет»'],e:'Сообщить() — процедура вывода. Текст в двойных кавычках, команда заканчивается «;».'},
+  {q:'Объяви переменную Итого:',s:'Перем|Итого|;',x:['Var','Итого ='],e:'Переменную объявляют словом «Перем».'},
+  {q:'Скидка — это десятая часть суммы (Сумма × 0.1):',s:'Скидка|=|Сумма|*|0.1|;',x:['0,1','&'],e:'Дробные числа пишут через точку: 0.1.'},
+  {q:'Условие: статус не равен «Новый»:',s:'Если|Статус|<>|"Новый"|Тогда',x:['!=','Иначе'],e:'«Не равно» в 1С — «<>»; после условия идёт «Тогда».'},
+  {q:'Условие: цена больше нуля И количество больше нуля:',s:'Если|Цена|>|0|И|Количество|>|0|Тогда',x:['&&','ИЛИ'],e:'«И» в 1С — слово. Знак «&&» из других языков.'},
+  {q:'Цикл со счётчиком от 1 до 10:',s:'Для|Сч|=|1|По|10|Цикл',x:['До','Каждого'],e:'В цикле со счётчиком пишут «По».'},
+  {q:'Объяви экспортную функцию Сумма с двумя параметрами:',s:'Функция|Сумма|(|Цена|,|Количество|)|Экспорт',x:['Процедура','Возврат'],e:'Заголовок: слово «Функция», имя, параметры в скобках, затем «Экспорт».'},
+  {q:'Создай структуру в переменной Данные:',s:'Данные|=|Новый|Структура|;',x:['Создать','Перем'],e:'Объекты создают словом «Новый».'},
+  {q:'Вызови серверную функцию и положи результат в Итог:',s:'Итог|=|ПосчитатьНаСервере|(|Цена|)|;',x:['&НаСервере','Вызвать'],e:'Серверную функцию вызывают как обычную: Имя(параметры).'},
+  {q:'Выведи «Итого: » и сумму как строку:',s:'Сообщить|(|"Итого: "|+|Строка(Сумма)|)|;',x:['&','Текст(Сумма)'],e:'Строки склеивают плюсом, а число превращают в строку функцией Строка().'},
+  {q:'Выйди из цикла, если сумма строки равна нулю:',s:'Если|Стр.Сумма|=|0|Тогда|Прервать|;|КонецЕсли|;',x:['Выйти','Стоп'],e:'Выйти из цикла можно командой «Прервать».'},
+  {q:'Запиши в Дата текущую дату:',s:'Дата|=|ТекущаяДата|(|)|;',x:['Сегодня','Now'],e:'ТекущаяДата() возвращает дату и время компьютера.'},
+  {q:'Узнай длину строки Текст:',s:'Длина|=|СтрДлина|(|Текст|)|;',x:['Размер','Длина(Текст)'],e:'Длину строки считает функция СтрДлина().'},
+  {q:'Найди товар «Хлеб» по наименованию:',s:'Ссылка|=|Справочники.Товары.НайтиПоНаименованию|(|"Хлеб"|)|;',x:['Найти','Справочник'],e:'У менеджера справочника есть НайтиПоНаименованию().'},
+  {q:'Создай новый документ «Продажа»:',s:'Документ|=|Документы.Продажа.СоздатьДокумент|(|)|;',x:['СоздатьЭлемент','Новый'],e:'Документ создают через менеджер: Документы.Имя.СоздатьДокумент().'},
+  {q:'Проведи документ при записи:',s:'Документ.Записать|(|РежимЗаписиДокумента.Проведение|)|;',x:['Документ.Провести','РежимЗаписи.Проведение'],e:'Провести документ — записать его в режиме «Проведение».'},
+  {q:'Запрос: все поля справочника «Товары»:',s:'ВЫБРАТЬ|*|ИЗ|Справочник.Товары',x:['SELECT','Таблица.Товары'],e:'ВЫБРАТЬ … ИЗ … — основа любого запроса.'},
+  {q:'Запрос: наименования товаров под коротким именем Т:',s:'ВЫБРАТЬ|Т.Наименование|ИЗ|Справочник.Товары|КАК|Т',x:['AS','ГДЕ'],e:'«КАК» задаёт короткий псевдоним таблицы.'},
+  {q:'Запрос: наименования товаров с ценой больше 100:',s:'ВЫБРАТЬ|Наименование|ИЗ|Справочник.Товары|ГДЕ|Цена|>|100',x:['КОГДА','ПО'],e:'Условие отбора в запросе пишут после слова ГДЕ.'},
+  {q:'Запрос: товары по алфавиту:',s:'ВЫБРАТЬ|Наименование|ИЗ|Справочник.Товары|УПОРЯДОЧИТЬ|ПО|Наименование',x:['СОРТИРОВАТЬ','ОТ'],e:'Сортировка в запросе — «УПОРЯДОЧИТЬ ПО».'},
+  {q:'Условие запроса: цена больше параметра МинЦена:',s:'ГДЕ|Цена|>|&МинЦена',x:['@МинЦена','$МинЦена'],e:'Параметры запроса начинаются со знака «&».'},
+  {q:'Запрос: первые 10 товаров:',s:'ВЫБРАТЬ|ПЕРВЫЕ|10|Наименование|ИЗ|Справочник.Товары',x:['TOP','ЛИМИТ'],e:'Ограничение числа строк — ПЕРВЫЕ N.'},
+  {q:'Создай объект запроса:',s:'Запрос|=|Новый|Запрос|;',x:['Создать','Запрос()'],e:'Объект запроса создают словом «Новый».'},
+  {q:'Выполни запрос и положи результат в Результат:',s:'Результат|=|Запрос.Выполнить|(|)|;',x:['Запрос.Запустить','Выбрать'],e:'Запрос.Выполнить() возвращает результат запроса.'},
+  {q:'Обойди выборку из запроса:',s:'Пока|Выборка.Следующий|(|)|Цикл',x:['Для','Если'],e:'Следующий() двигает выборку и сообщает, есть ли ещё строки.'},
+  {q:'Задай текст запроса:',s:'Запрос.Текст|=|"ВЫБРАТЬ 1"|;',x:['\'ВЫБРАТЬ 1\'',':='],e:'Текст запроса — обычная строка в двойных кавычках.'},
+  {q:'Если значение не заполнено — отмени запись:',s:'Если|Не|ЗначениеЗаполнено|(|Наименование|)|Тогда|Отказ|=|Истина|;|КонецЕсли|;',x:['Ложь','Пусто'],e:'Отказ = Истина отменяет запись.'}
+];
+function bcPool(){
+  const out=BC_OWN.map(p=>({q:p.q,s:p.s.split('|'),x:p.x,e:p.e,w:p.e}));
+  LESSONS.forEach(({l})=>l.test.forEach(t=>{if(t.t==='b')out.push({q:t.q,s:t.s.split('|'),x:t.x||[],e:t.e||'',w:t.w||t.e||''})}));
+  return out.filter(p=>p.s.length>=3);
+}
+GAME_START.build=function(){
+  const g=gameDef('build');
+  gmIntro(g,[
+    'Нужно собрать строку кода 1С или запроса из кусочков.',
+    'Нажимай на кусочки внизу — они встанут в строку по порядку. Нажми на кусочек в строке — он вернётся.',
+    'Среди кусочков есть лишние — это ловушки.',
+    '8 заданий. Две попытки на каждое: после первой ошибки я подсвечу верные места. Чем быстрее и точнее, тем больше очков.'
+  ],run);
+  function run(){
+    const N=8;
+    const set=shuffle(bcPool()).slice(0,N).sort((a,b)=>a.s.length-b.s.length);
+    let r=0,score=0,firsts=0,seconds=0,fails=0,tries=0,t0=Date.now(),locked=false,placed=[],cur=null,tok=[];
+    stage().innerHTML=`<div class="gm-top"><span class="pill bc-no" id="bcN"></span><span class="gm-clock bc-clock" id="bcC">0:00</span><span class="pill">${ic('bolt')}<b id="bcS">0</b></span></div>
+    <div id="bcBody"></div>`;
+    const clock=()=>{const s=Math.floor((Date.now()-t0)/1000);$('#bcC').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+    gmTimer(clock,500);
+    function show(){
+      cur=set[r];locked=false;tries=0;placed=[];
+      let items=cur.s.concat(cur.x||[]).map((t,i)=>({t,i,used:false}));
+      let sh=shuffle(items),guard=0;
+      while(guard++<20&&sh.every((it,k)=>it.t===cur.s[k]))sh=shuffle(items);
+      tok=sh;
+      $('#bcN').textContent=`Задание ${r+1} из ${set.length}`;$('#bcS').textContent=score;
+      $('#bcBody').innerHTML=`<div class="card bc-task"><h2>${inl(cur.q)}</h2></div>
+      <div class="bc-line gm-hl" id="bcL" aria-label="Собранная строка"></div>
+      <div id="bcX"></div>
+      <div class="bc-pool gm-hl" id="bcP"></div>
+      <div class="bc-acts"><button class="btn pri" id="bcOk" disabled>Проверить</button><button class="btn ghost" id="bcClr">Сбросить</button></div>`;
+      $('#bcBody').classList.remove('fin');
+      paint();
+      $('#bcOk').onclick=check;$('#bcClr').onclick=()=>{if(locked)return;placed.forEach(i=>tok[i].used=false);placed=[];paint()};
+      $('#bcP').onclick=e=>{const b=e.target.closest('.bc-t');if(!b||locked)return;const i=+b.dataset.i;if(tok[i].used)return;tok[i].used=true;placed.push(i);paint()};
+      $('#bcL').onclick=e=>{const b=e.target.closest('.bc-t');if(!b||locked)return;const k=+b.dataset.k;tok[placed[k]].used=false;placed.splice(k,1);paint()};
+      if(DBG())stage().dataset.ans=JSON.stringify(cur.s);
+    }
+    function paint(mark){
+      const L=$('#bcL');
+      L.innerHTML=placed.length?placed.map((i,k)=>`<button class="bc-t in${mark?' '+mark[k]:''}" data-k="${k}"><span class="tx">${hl(tok[i].t)||esc(tok[i].t)}</span></button>`).join(''):'<span class="bc-ph">Нажимай на кусочки ниже</span>';
+      $('#bcP').innerHTML=tok.map((it,i)=>`<button class="bc-t${it.used?' used':''}" data-i="${i}" ${it.used?'tabindex="-1"':''}><span class="tx">${hl(it.t)||esc(it.t)}</span></button>`).join('');
+      $('#bcOk').disabled=locked||!placed.length;
+    }
+    function check(){
+      if(locked||!placed.length)return;
+      const got=placed.map(i=>tok[i].t),ok=got.length===cur.s.length&&got.every((t,k)=>t===cur.s[k]);
+      tries++;
+      if(ok){
+        locked=true;const pts=tries===1?100:60;score+=pts;if(tries===1)firsts++;else seconds++;
+        paint(got.map(()=>'good'));
+        done(true,`<b>Верно!</b> +${pts}. ${inl(cur.e)}`);
+      }else if(tries>=2){
+        locked=true;fails++;
+        paint(got.map((t,k)=>t===cur.s[k]?'good':'bad'));buzz(35);
+        done(false,`<b>Не получилось.</b> Правильно так:<div class="code bc-ans">${cur.s.length?`<span class="l">${hl(joinTok(cur.s))}</span>`:''}</div>${inl(cur.w||'')}`);
+      }else{
+        paint(got.map((t,k)=>t===cur.s[k]?'good':'bad'));buzz(25);retrig($('#bcL'),'shake');
+        $('#bcX').innerHTML=`<div class="gm-fb bad" style="margin-top:12px"><b>Пока не то.</b> Зелёные кусочки стоят верно, красные — нет. Верные с начала строки останутся на месте, остальные вернутся вниз. Ещё одна попытка.</div>`;
+        locked=true;
+        gmLater(()=>{
+          const keep=[];placed.forEach((i,k)=>{if(tok[i].t===cur.s[k]&&keep.length===k)keep.push(i);else tok[i].used=false});
+          placed=keep;locked=false;paint();$('#bcX').innerHTML='';
+        },1100);
+      }
+      $('#bcS').textContent=score;
+    }
+    function done(ok,html){
+      $('#bcBody').classList.add('fin');
+      $('#bcX').innerHTML=`<div class="gm-fb ${ok?'ok':'bad'}" style="margin-top:12px">${html}</div><button class="btn pri block" id="bcNx" style="margin-top:12px">${r>=set.length-1?'Результат':'Дальше'}</button>`;
+      $('#bcNx').onclick=nextT;const nb=$('#bcNx');if(nb&&nb.scrollIntoView)nb.scrollIntoView({block:'nearest',behavior:calm()?'auto':'smooth'});
+    }
+    const joinTok=a=>{let o='';a.forEach((t,k)=>{const prev=a[k-1];const tight=k===0||/^[,.;)\]]$/.test(t)||/^\($/.test(t)||prev==='('||/^[.]/.test(t)||(prev&&/[.(]$/.test(prev));o+=(tight?'':' ')+t});return o};
+    function nextT(){r++;if(r>=set.length)finish();else show()}
+    gmKeys(e=>{
+      if(e.key==='Enter'){const nx=$('#bcNx');if(nx){e.preventDefault();nx.click()}else if(!locked&&placed.length){e.preventDefault();check()}}
+      else if(e.key==='Backspace'&&!locked&&placed.length){e.preventDefault();tok[placed.pop()].used=false;paint()}
+    });
+    function finish(){
+      const secs=Math.round((Date.now()-t0)/1000),bonus=Math.max(0,Math.min(120,150-secs));
+      const total=score+(fails===0?bonus:Math.floor(bonus/3));
+      const res=gameFinish('build',total,Math.min(25,Math.floor(total/32)),firsts===set.length?{perfect:true}:null);
+      gmResult(g,total,res,gmStat(firsts,'с первой попытки')+gmStat(fails,'не собрано')+gmStat(Math.floor(secs/60)+':'+String(secs%60).padStart(2,'0'),'время'),bonus?{sub:`Рекорд: ${res.best} · бонус за скорость +${fails===0?bonus:Math.floor(bonus/3)}`}:null);
+    }
+    show();
+  }
+};
+
+/* ======================= 5. МЕМОРИ ======================= */
+/* термин — короткое значение (до 28 знаков, чтобы влезло на карточку) */
+const MM_PAIRS=[
+  ['Справочник','список: товары, люди'],['Документ','событие: продажа, приход'],['Регистр накопления','остатки и обороты'],['Регистр сведений','история по датам'],
+  ['Перечисление','фиксированный список'],['Константа','одно значение на базу'],['Реквизит','поле объекта'],['Табличная часть','таблица внутри объекта'],
+  ['Отчёт','только показывает данные'],['Конфигуратор','режим разработчика'],['Предприятие','режим пользователя'],['Измерение','«в разрезе чего» считаем'],
+  ['Ресурс','«что» считаем: штуки, ₽'],['Проведение','документ пишет движения'],['Регистратор','документ-автор записей'],['Модуль','текст программы'],
+  ['Процедура','делает, но не возвращает'],['Функция','возвращает значение'],['Параметр','значение при вызове'],['Переменная','коробка с именем'],
+  ['Булево','Истина или Ложь'],['Цикл','повтор кода'],['Условие','Если … Тогда'],['Отказ','Истина — отменить запись'],
+  ['Событие','что-то произошло'],['Обработчик','процедура на событие'],['&НаСервере','код на сервере'],['&НаКлиенте','код у пользователя'],
+  ['Синоним','красивое имя для людей'],['Журнал документов','общий список документов'],['СКД','конструктор отчётов'],['Ссылка','указатель на элемент'],
+  ['Экспорт','виден из других модулей'],['Кластер','группа процессов сервера'],['Движения','записи документа в регистр'],['Нумератор','сквозные номера документов']
+];
+GAME_START.memo=function(){
+  const g=gameDef('memo');
+  gmIntro(g,[
+    'Перед тобой карточки рубашкой вверх. Среди них пары: <b>термин</b> и его <b>значение</b>.',
+    'Открой две карточки. Подходят друг другу — останутся открытыми. Нет — перевернутся обратно.',
+    'Три уровня: 4, 6 и 8 пар. Чем меньше ходов, тем больше очков.',
+    'Термин — карточка с жирным названием, значение — карточка с короткой подписью.'
+  ],run);
+  function run(){
+    const LV=[4,6,8];
+    let lv=0,total=0,movesAll=0,pairsAll=0,locked=false;
+    stage().innerHTML=`<div class="gm-top"><span class="pill mm-lv" id="mmL"></span><span class="pill" id="mmM"></span><span class="pill">${ic('bolt')}<b id="mmS">0</b></span></div>
+    <div class="gm-bar mm-bar"><i id="mmB"></i></div>
+    <div class="mm-grid" id="mmG"></div><div class="mm-say" id="mmY" aria-live="polite"></div><div id="mmX"></div>`;
+    function level(){
+      const n=LV[lv],picks=shuffle(MM_PAIRS).slice(0,n);
+      let cards=[];
+      picks.forEach(([t,d],k)=>{cards.push({id:k*2,p:k,kind:'t',txt:t});cards.push({id:k*2+1,p:k,kind:'d',txt:d})});
+      cards=shuffle(cards);
+      let moves=0,found=0,open=[],lock=false;locked=false;
+      $('#mmL').textContent=`Уровень ${lv+1} из ${LV.length}`;$('#mmM').textContent='Ходы: 0';$('#mmB').style.width='0%';$('#mmY').textContent='';$('#mmX').innerHTML='';
+      const G=$('#mmG');G.innerHTML=cards.map((c,i)=>`<button class="mm-c ${c.kind}" data-i="${i}" aria-label="Карточка ${i+1}"><span class="mm-in"><span class="mm-bk"><b>1С</b></span><span class="mm-fr"><span>${esc(c.txt)}</span></span></span></button>`).join('');
+      if(DBG())G.dataset.map=JSON.stringify(cards.map(c=>c.p));
+      G.onclick=e=>{
+        const b=e.target.closest('.mm-c');if(!b||lock)return;
+        const i=+b.dataset.i;if(b.classList.contains('open')||b.classList.contains('done'))return;
+        b.classList.add('open');open.push(i);
+        if(open.length<2)return;
+        moves++;movesAll++;$('#mmM').textContent='Ходы: '+moves;
+        const [a,c]=open.map(k=>cards[k]);
+        const ok=a.p===c.p&&a.kind!==c.kind;
+        lock=true;
+        if(ok){
+          gmLater(()=>{
+            open.forEach(k=>{const el=G.children[k];el.classList.remove('open');el.classList.add('done')});open=[];lock=false;found++;
+            $('#mmB').style.width=found/n*100+'%';
+            const t=a.kind==='t'?a:c,d=a.kind==='d'?a:c;
+            $('#mmY').innerHTML=`<b>${esc(t.txt)}</b> — ${esc(d.txt)}`;retrig($('#mmY'),'pop');
+            if(found===n)levelDone(n,moves);
+          },calm()?200:520);
+        }else{
+          buzz(15);
+          gmLater(()=>{open.forEach(k=>G.children[k].classList.remove('open'));open=[];lock=false},calm()?500:950);
+        }
+      };
+    }
+    function levelDone(n,moves){
+      locked=true;
+      const pts=n*10+Math.max(0,n*2+2-moves)*15;total+=pts;pairsAll+=n;
+      $('#mmS').textContent=total;
+      const last=lv>=LV.length-1;
+      $('#mmX').innerHTML=`<div class="gm-fb ok" style="margin-top:12px"><b>Уровень пройден за ${moves} ${plural(moves,'ход','хода','ходов')}!</b> +${pts} очков.</div>
+      <button class="btn pri block" id="mmN" style="margin-top:12px">${last?'Результат':'Следующий уровень'}</button>`;
+      $('#mmN').onclick=()=>{if(last)finish();else{lv++;level()}};
+      const nb=$('#mmN');if(nb&&nb.scrollIntoView)nb.scrollIntoView({block:'nearest',behavior:calm()?'auto':'smooth'});
+    }
+    gmKeys(e=>{if(e.key==='Enter'){const n=$('#mmN');if(n){e.preventDefault();n.click()}}});
+    function finish(){
+      const res=gameFinish('memo',total,Math.min(25,Math.floor(total/16)));
+      gmResult(g,total,res,gmStat(pairsAll,'пар найдено')+gmStat(movesAll,'ходов')+gmStat(Math.round(pairsAll/Math.max(1,movesAll)*100)+'%','точность'));
+    }
+    level();
+  }
+};
+
+/* =====================================================
+   Ранги, достижения, квесты дня и учёт игр
+   (игры: word, runner, boss, build, memo)
+   ===================================================== */
+const RANK_EMO=['🌱','📘','🧩','💻','🛠️','👑'];
+const GXP_CAP=40;            /* сколько опыта в день можно взять в играх */
+const QUEST_BONUS=15;
+
+function rankUp(i){
+  const r=RANKS[i];if(!r)return;
+  openSheet(`<div class="grab"></div><div style="text-align:center;padding:10px 0 4px"><div class="rk-big">${RANK_EMO[i]||'⭐'}</div>
+    <div class="mut sm" style="margin-top:6px">Новый ранг</div><h3 style="font-size:26px;margin:4px 0 8px">${esc(r[1])}</h3>
+    <p class="mut">Ты набрал ${r[0]} XP. Так держать!</p></div>
+    <button class="btn pri block" data-act="sheet-close">Дальше</button>`);
+  confetti(innerWidth/2,innerHeight/2.4,70);
+}
+
+/* ---------- достижения ---------- */
+const GS=()=>{const s=STAT();return s.g||(s.g={})};
+const GR=id=>{const g=GS();return g[id]||(g[id]={best:0,plays:0})};
+/* чтение рекордов без создания пустых записей */
+const GP=id=>GS()[id]||{};
+const BADGES=[
+  {id:'first',e:'🚀',t:'Первый шаг',d:'Сдай первый тест в курсе',ok:()=>doneCount()>=1},
+  {id:'prac',e:'🛠️',t:'Практик',d:'Закрой первое практическое задание',ok:()=>LESSONS.some(x=>getP(x.l.id).task)},
+  {id:'s3',e:'🔥',t:'Серия 3',d:'Занимайся 3 дня подряд',ok:()=>streakNow()>=3},
+  {id:'s7',e:'⚡',t:'Неделя огня',d:'Занимайся 7 дней подряд',ok:()=>streakNow()>=7},
+  {id:'play',e:'🎮',t:'Игрок',d:'Сыграй в любую игру',ok:()=>Object.keys(GS()).some(k=>GS()[k]&&GS()[k].plays>0)},
+  {id:'word',e:'🔤',t:'Словоед',d:'Угадай слово дня',ok:()=>(GP('word').wins||0)>=1},
+  {id:'runner',e:'🏃',t:'Быстрые пальцы',d:'Набери 1000 очков в «Код-раннере»',ok:()=>(GP('runner').best||0)>=1000},
+  {id:'boss',e:'🏅',t:'Победитель багов',d:'Победи босса в «Босс-битве»',ok:()=>(GP('boss').won||0)>=1},
+  {id:'build',e:'🧩',t:'Сборщик',d:'Набери 700 очков в «Собери код»',ok:()=>(GP('build').best||0)>=700},
+  {id:'memo',e:'🃏',t:'Память как у сервера',d:'Набери 400 очков в «Мемори»',ok:()=>(GP('memo').best||0)>=400},
+  {id:'allg',e:'🎲',t:'Все игры',d:'Сыграй во все пять игр',ok:()=>GAMES.every(g=>(GP(g.id).plays||0)>0)},
+  {id:'code',e:'💻',t:'Кодер',d:'Сдай тест по урокам про код',ok:()=>LESSONS.some(x=>numOf(x.l.id)>=11&&passed(x.l.id))},
+  {id:'xp500',e:'🏆',t:'500 опыта',d:'Набери 500 XP',ok:()=>STAT().xp>=500},
+  {id:'arch',e:'👑',t:'Архитектор',d:'Дойди до высшего ранга',ok:()=>rankOf(STAT().xp).i>=RANKS.length-1}
+];
+let badgeBusy=false;
+function checkBadges(){
+  if(badgeBusy)return;badgeBusy=true;
+  try{
+    const s=STAT();s.bg=s.bg||{};
+    const fresh=[];
+    BADGES.forEach(b=>{if(!s.bg[b.id]&&b.ok()){s.bg[b.id]=Date.now();fresh.push(b)}});
+    if(fresh.length){
+      save();
+      fresh.forEach((b,i)=>setTimeout(()=>{toast(b.e+' Достижение: '+b.t);if(i===0)confetti(innerWidth/2,innerHeight*.35,40)},700+i*2900));
+    }
+    checkQuests();
+  }finally{badgeBusy=false}
+}
+function badgesHTML(){
+  const s=STAT(),have=s.bg||{},n=BADGES.filter(b=>have[b.id]).length;
+  return `<div class="card"><div class="row between"><b>Достижения</b><span class="mut sm">${n} из ${BADGES.length}</span></div>
+  <div class="bdg-grid">${BADGES.map(b=>{const on=!!have[b.id];return `<div class="bdg ${on?'on':''}" title="${esc(b.d)}"><span class="bdg-e">${on?b.e:'🔒'}</span><b>${esc(b.t)}</b><small>${esc(b.d)}</small></div>`}).join('')}</div></div>`;
+}
+
+/* ---------- квесты дня ---------- */
+const xpToday=()=>((STAT().xd)||{})[today()]||0;
+const gamesToday=()=>((STAT().gp)||{})[today()]||0;
+function questList(){
+  return [
+    {t:'Сделай 3 шага в курсе',v:Math.min(stepsToday(),3),n:3,e:'📚'},
+    {t:'Сыграй в любую игру',v:Math.min(gamesToday(),1),n:1,e:'🎮'},
+    {t:'Набери 20 XP за день',v:Math.min(xpToday(),20),n:20,e:'⚡'}
+  ];
+}
+function checkQuests(){
+  const s=STAT();
+  if(s.qd===today())return;
+  if(questList().every(q=>q.v>=q.n)){
+    s.qd=today();save();
+    setTimeout(()=>{toast('🎁 Квесты дня выполнены! +'+QUEST_BONUS+' XP');confetti(innerWidth/2,innerHeight*.4,60);addXP(QUEST_BONUS)},300);
+  }
+}
+function questsHTML(){
+  const q=questList(),done=q.filter(x=>x.v>=x.n).length,claimed=STAT().qd===today();
+  return `<div class="card quests"><div class="row between"><b>Квесты дня</b><span class="chip ${claimed?'done':''}">${claimed?'Награда получена':done+' из 3'}</span></div>
+  <div class="q-list">${q.map(x=>`<div class="q-i ${x.v>=x.n?'ok':''}"><span class="q-e">${x.v>=x.n?'✅':x.e}</span><span class="q-t">${esc(x.t)}</span><span class="q-n">${x.v}/${x.n}</span></div>`).join('')}</div>
+  <div class="mut sm" style="margin-top:8px">Выполни все три — получишь +${QUEST_BONUS} XP.</div></div>`;
+}
+
+/* ---------- учёт игр: рекорд, опыт с лимитом ---------- */
+function gameXP(want){
+  const s=STAT(),t=today();
+  if(!s.gx||s.gx.d!==t)s.gx={d:t,n:0};
+  const give=Math.max(0,Math.min(want,GXP_CAP-s.gx.n));
+  s.gx.n+=give;save();
+  return {give,left:GXP_CAP-s.gx.n};
+}
+function gameFinish(id,score,wantXP,extra){
+  const s=STAT(),r=GR(id),t=today();
+  const prev=r.best;r.plays++;
+  if(score>r.best)r.best=score;
+  if(extra)Object.assign(r,extra);
+  s.gp=s.gp||{};const first=!s.gp[t];s.gp[t]=(s.gp[t]||0)+1;
+  const x=gameXP(wantXP);
+  save();
+  if(first)step(1);
+  if(x.give>0)addXP(x.give);else checkBadges();
+  return {record:score>prev&&score>0,best:r.best,give:x.give,left:x.left,plays:r.plays};
+}
+
+/* =====================================================
+   Показ экрана, события, запуск
+   ===================================================== */
+let navDir='fwd',hist=[location.hash||'#/'];
+window.addEventListener('hashchange',()=>{
+  const h=location.hash||'#/',n=hist.length;
+  if(n>=2&&hist[n-2]===h){hist.pop();navDir='back'}else{hist.push(h);if(hist.length>60)hist.shift();navDir='fwd'}
+  render();
+});
+const GUEST_OK={home:1,auth:1};
+const GATE_WHY={lesson:'Уроки открываются после входа.',play:'Уроки открываются после входа.',sim:'Тренажёр открывается после входа.',games:'Игры открываются после входа.',dict:'Словарь открывается после входа.',me:'Профиль появится после входа.',admin:'Админ-панель — только для администратора.'};
+function ghostOut(old,dir,tab){
+  try{
+    const r=old.getBoundingClientRect(),g=old.cloneNode(true);
+    g.removeAttribute('id');g.querySelectorAll('[id]').forEach(e=>e.removeAttribute('id'));
+    g.className='vwrap ghost gh-'+dir+(tab?' gh-tab':'')+(old.classList.contains('wide')?' wide':'');
+    g.setAttribute('aria-hidden','true');
+    g.style.cssText='left:'+r.left+'px;top:'+r.top+'px;width:'+r.width+'px';
+    document.body.appendChild(g);setTimeout(()=>g.remove(),460);
+  }catch(e){}
+}
+/* свайп от левого края назад, как в iPhone: нажимает «назад» на странице */
+(function(){
+  let sx=0,sy=0,on=false;
+  document.addEventListener('touchstart',e=>{
+    const t=e.touches[0];sx=t.clientX;sy=t.clientY;
+    on=sx<24&&!document.body.hasAttribute('data-focus')&&!!$('#view .back')&&!document.querySelector('.sheet.open,.modal.open');
+  },{passive:true});
+  document.addEventListener('touchend',e=>{
+    if(!on)return;on=false;const t=e.changedTouches[0];
+    if(t.clientX-sx>70&&Math.abs(t.clientY-sy)<56){const b=$('#view .back');if(b)b.click()}
+  },{passive:true});
+})();
+const TITLES={home:'Курс',lesson:'Урок',play:'Занятие',sim:'Тренажёр',games:'Игры',dict:'Словарь',me:'Профиль',auth:'Вход',admin:'Админ-панель'};
+function render(o={}){
+  const R=UI.R=parse();
+  if(!o.quiet)gameStop();
+  if(R.name==='auth'&&user()){const to=UI.afterAuth;UI.afterAuth=null;location.replace(to&&to!=='#/auth'?to:'#/me');return}
+  if(!user()&&!GUEST_OK[R.name]){
+    /* гость видит только названия курса: всё остальное — после входа */
+    UI.afterAuth=(R.name==='sim'||R.name==='games'||R.name==='dict'||R.name==='me'||R.name==='lesson'||R.name==='play')?(location.hash||'#/'):'#/';
+    UI.authWhy=GATE_WHY[R.name]||'Чтобы открыть это, войди или создай профиль.';
+    UI.authTab=UI.authTab||'in';
+    location.replace('#/auth');return;
+  }
+  if(R.name==='admin'&&!isAdmin()){location.replace(user()?'#/me':'#/auth');return}
+  if(R.name!=='play')PL=null;
+  if(!o.quiet)closeSheet();
+  if(R.name!=='sim'){document.body.style.overflow=''}
+  chrome(R);
+  document.body.toggleAttribute('data-focus',R.name==='play');
+  let html='',wide=false,after=null;
+  switch(R.name){
+    case 'home':html=homeView();wide=true;break;
+    case 'lesson':html=lessonView(R.a);break;
+    case 'play':html=playEntry(R);after=()=>{if(!PL)return;PL.mode==='theory'?paintTheory(false):paintTest(false);bindSwipe()};break;
+    case 'sim':html=simView(R.a);wide=true;after=afterSim;break;
+    case 'games':html=R.a?gameView(R.a):gamesView();if(R.a)after=()=>gameMount(R.a);break;
+    case 'dict':
+      if(!o.quiet&&R.q.get('q')!==null){UI.dq=R.q.get('q');UI.dg='all'}
+      html=dictView();break;
+    case 'me':html=meView();break;
+    case 'auth':html=authView();break;
+    case 'admin':html=adminView();wide=true;break;
+    default:html=notFound();
+  }
+  const v=$('#view');
+  /* как на iPhone: старый экран уезжает, новый приезжает; между вкладками — в сторону вкладки */
+  let dir=navDir,tab=false;
+  const prevIx=TAB_IX[UI.prevName],nowIx=TAB_IX[R.name];
+  if(prevIx!==undefined&&nowIx!==undefined&&prevIx!==nowIx){tab=true;dir=nowIx>prevIx?'fwd':'back'}
+  const anim=(o.quiet||calm())?'':(' v-'+dir+(tab?' v-tab':''));
+  const old=v.firstElementChild;
+  if(anim&&old&&!old.classList.contains('ghost')&&!old.querySelector('iframe,canvas,video'))ghostOut(old,dir,tab);
+  v.innerHTML=`<div class="vwrap${wide?' wide':''}${anim}">${html}</div>`;
+  UI.prevName=R.name;
+  if(!o.quiet)window.scrollTo(0,0);
+  document.title=(TITLES[R.name]||'1С Квест')+' — 1С Квест';
+  if(after)after();
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{
+    tabsInd();
+    $$('.bar i[data-w]').forEach(i=>i.style.width=i.dataset.w+'%');
+    $$('.ring .fg[data-off]').forEach(c=>c.style.strokeDashoffset=c.dataset.off);
+  }));
+}
+
+/* ---------- действия по нажатию ---------- */
+const markOn=el=>{[...el.parentElement.children].forEach(c=>c.classList.toggle('on',c===el));tabsInd(el.parentElement.parentElement)};
+const segTo=(el)=>{const b=$$('button',el.parentElement);el.parentElement.style.setProperty('--i',b.indexOf(el));markOn(el)};
+const lessonHere=()=>{render({quiet:true})};
+const ACT={
+  go:el=>go(el.dataset.to),
+  authgate:el=>{UI.afterAuth=el.dataset.to||'#/';UI.authWhy=el.dataset.tab?'':'Уроки открываются после входа. Названия можно читать и так.';UI.authTab=el.dataset.tab||'in';location.hash='#/auth'},
+  locked:el=>toast(lockReason(el.dataset.id)||'Этот урок пока закрыт'),
+  term:el=>{
+    const g=GLOSSARY[+el.dataset.i];
+    openSheet(`<h3>${esc(g.t)}</h3><div><span class="tag ${g.g==='code'?'code':''}">${g.g==='code'?'Код':'Конфигуратор'}</span></div><p>${esc(g.d)}</p><a class="btn ghost block" href="#/dict?q=${encodeURIComponent(g.t)}" data-act="sheet-close">Открыть в словаре</a>`);
+  },
+  'sheet-close':()=>closeSheet(),
+  'sheet-ok':()=>{const cb=sheetCb;closeSheet();if(cb)cb()},
+
+  track:el=>{
+    UI.track=el.dataset.t;LS.set('r1c_track',UI.track);segTo(el);
+    const u=$('#units');u.innerHTML=unitsHTML(UI.track);u.classList.remove('step-in');void u.offsetWidth;u.classList.add('step-in');
+  },
+  dg:el=>{UI.dg=el.dataset.k;markOn(el);$('#gl').innerHTML=dictList()},
+
+  mode:el=>{PREF.mode=el.dataset.k;savePref();applyPref();segTo(el)},
+  acc:el=>{PREF.acc=el.dataset.k;savePref();applyPref();markOn(el)},
+  paper:el=>{PREF.paper=el.dataset.k;savePref();applyPref();markOn(el)},
+  avc:el=>{PREF.avc=el.dataset.k;savePref();markOn(el);refreshAva()},
+  emo:el=>{PREF.emo=el.dataset.k;savePref();markOn(el);refreshAva()},
+  sound:el=>{
+    PREF.sound=PREF.sound===false;savePref();
+    el.classList.toggle('on',PREF.sound!==false);el.setAttribute('aria-checked',String(PREF.sound!==false));
+    if(PREF.sound!==false){soundPrime();soundIntro()}
+  },
+  motion:el=>{
+    PREF.motion=PREF.motion==='off'?'on':'off';savePref();applyPref();
+    el.classList.toggle('on',PREF.motion!=='off');el.setAttribute('aria-checked',String(PREF.motion!=='off'));
+  },
+  rename:()=>{
+    const u=user(),n=($('#nm').value||'').trim();
+    if(!u)return;if(!n)return toast('Имя не может быть пустым');
+    u.name=n;save();chrome(UI.R);const h=$('.pf-top h1');if(h)h.textContent=n;toast('Готово, имя сохранено');
+  },
+  logout:()=>{DB.session=null;save();toast('Ты вышел из профиля');go('#/')},
+  'reset-me':()=>confirmSheet('Сбросить прогресс?','Уроки, опыт и серия обнулятся. Вернуть их будет нельзя.','Сбросить',()=>{
+    delete DB.progress[uid()];delete DB.stats[uid()];save();toast('Прогресс сброшен');chrome(UI.R);render({quiet:true});
+  },true),
+
+  'auth-tab':el=>{
+    UI.authTab=el.dataset.k;segTo(el);
+    $('#authform').innerHTML=authForm(UI.authTab);$('#authh').textContent=UI.authTab==='in'?'С возвращением':'Новый профиль';
+  },
+  'auth-go':el=>authGo(el),
+
+  'adm-tab':el=>{UI.admTab=el.dataset.k;markOn(el);$('#admbody').innerHTML=admBody()},
+  'adm-pw':el=>{
+    const u=DB.users.find(x=>x.id===el.dataset.id);if(!u)return;
+    openSheet(`<h3>Новый пароль</h3><p class="mut">Для пользователя «${esc(u.login)}».</p><div class="fld"><input class="inp" id="npw" type="text" autocomplete="off" placeholder="Не короче 6 символов"></div><div id="npwm"></div><button class="btn pri block" data-act="adm-pw-ok" data-id="${esc(u.id)}">Сохранить пароль</button>`);
+  },
+  'adm-pw-ok':async el=>{
+    const u=DB.users.find(x=>x.id===el.dataset.id),pw=($('#npw').value||'');
+    if(!u)return;
+    if(pw.length<6){$('#npwm').innerHTML='<div class="msg err">Пароль — не короче 6 символов.</div>';return}
+    Object.assign(u,await mkCred(pw));delete u.pass;log('Смена пароля: '+u.login);save();closeSheet();toast('Пароль обновлён');
+  },
+  'adm-del':el=>{
+    const u=DB.users.find(x=>x.id===el.dataset.id);if(!u)return;
+    if(u.id===DB.session)return toast('Себя удалить нельзя');
+    if(u.role==='admin'&&DB.users.filter(x=>x.role==='admin').length<2)return toast('Нужен хотя бы один администратор');
+    confirmSheet('Удалить пользователя?','«'+u.name+'» и весь его прогресс будут удалены.','Удалить',()=>{
+      DB.users=DB.users.filter(x=>x.id!==u.id);delete DB.progress[u.id];delete DB.stats[u.id];DB.subs=DB.subs.filter(s=>s.userId!==u.id);
+      log('Удалён пользователь: '+u.login);save();$('#admbody').innerHTML=admBody();toast('Пользователь удалён');
+    },true);
+  },
+  'adm-open':el=>{DB.adminOpenAll=!DB.adminOpenAll;save();el.classList.toggle('on',DB.adminOpenAll);el.setAttribute('aria-checked',String(DB.adminOpenAll));log('Открыть все уроки: '+(DB.adminOpenAll?'да':'нет'))},
+  export:()=>exportDB(),
+  'adm-th':el=>{setP(el.dataset.id,{theory:true});toast('Теория засчитана');lessonHere()},
+  'adm-test':el=>{const p=getP(el.dataset.id);setP(el.dataset.id,{theory:true,pass:true,test:true,best:Math.max(p.best||0,100),tries:(p.tries||0)+1});toast('Тест засчитан');chrome(UI.R);lessonHere()},
+  'adm-task':el=>{setP(el.dataset.id,{task:true});toast('Практика засчитана');if(UI.R.name==='sim')return;lessonHere()},
+  'adm-reset':el=>{delete PRG()[el.dataset.id];save();toast('Урок сброшен');chrome(UI.R);lessonHere()},
+
+  exit:()=>{
+    if(!PL)return go('#/');
+    const id=PL.id;
+    if(PL.mode==='test'&&PL.phase!=='end'&&(PL.i>0||PL.phase==='fb'))
+      return confirmSheet('Выйти из теста?','Результат этого захода не сохранится.','Выйти',()=>go('#/lesson/'+id),true);
+    go('#/lesson/'+id);
+  },
+  'th-prev':()=>thPrev(),
+  'th-next':()=>thNext(),
+  opt:el=>{
+    const q=PL&&PL.qs&&PL.qs[PL.i];if(!q||PL.phase!=='ask')return;
+    q.st.sel=+el.dataset.j;
+    $$('#pb .opt').forEach((b,k)=>b.classList.toggle('sel',k===q.st.sel));
+    const c=$('#pf [data-act=check]');if(c)c.disabled=false;
+  },
+  line:el=>{
+    const q=PL&&PL.qs&&PL.qs[PL.i];if(!q||PL.phase!=='ask')return;
+    q.st.sel=+el.dataset.i;
+    $$('#pb .l').forEach((b,k)=>b.classList.toggle('sel',k===q.st.sel));
+    const c=$('#pf [data-act=check]');if(c)c.disabled=false;
+  },
+  tok:el=>{const q=PL.qs[PL.i];if(PL.phase!=='ask')return;q.st.placed.push(+el.dataset.id);q.st.last=+el.dataset.id;paintQ(false)},
+  untok:el=>{const q=PL.qs[PL.i];if(PL.phase!=='ask')return;q.st.placed=q.st.placed.filter(i=>i!==+el.dataset.id);q.st.last=null;paintQ(false)},
+  check:()=>doCheck(),
+  next:()=>doNext(),
+  retry:()=>{PL=newTest(byId(PL.id));render()},
+  'adm-pass-test':()=>{
+    const id=PL.id,p=getP(id);
+    setP(id,{theory:true,pass:true,test:true,best:Math.max(p.best||0,100),tries:(p.tries||0)+1});
+    toast('Тест засчитан (админ)');go('#/lesson/'+id);
+  },
+
+  'sim-check':()=>simCheck(),
+  'sim-task':()=>simTask(),
+  'sim-check-full':()=>{closeSheet();toggleFull();simCheck()},
+  'sim-full':()=>toggleFull(),
+  'sim-reset':()=>confirmSheet('Сбросить тренажёр?','Объекты, документы и код, которые ты создал в тренажёре, исчезнут.','Сбросить',()=>{
+    LS.del('r1c_trainer_config');
+    const f=$('#simif');
+    try{f.contentWindow.location.replace('trainer.html')}catch(e){f.src='trainer.html?'+Date.now()}
+    const r=$('#simres');if(r)r.innerHTML='';toast('Тренажёр очищен');
+  },true)
+};
+document.addEventListener('click',e=>{
+  const el=e.target.closest('[data-act]');
+  if(!el||el.disabled)return;
+  const fn=ACT[el.dataset.act];
+  if(fn)fn(el,e);
+});
+document.addEventListener('input',e=>{
+  const t=e.target;
+  if(t.id==='fin'&&PL&&PL.qs){
+    const q=PL.qs[PL.i];q.st.val=t.value;
+    const c=$('#pf [data-act=check]');if(c)c.disabled=!isReady(q);
+  }else if(t.id==='dq'){UI.dq=t.value;$('#gl').innerHTML=dictList()}
+});
+document.addEventListener('change',e=>{
+  const t=e.target,k=t.dataset&&t.dataset.chg;
+  if(k==='role'){
+    const u=DB.users.find(x=>x.id===t.dataset.id);if(!u)return;
+    if(u.id===DB.session&&t.value!=='admin'){t.value='admin';return toast('Снять права с самого себя нельзя')}
+    if(u.role==='admin'&&t.value!=='admin'&&DB.users.filter(x=>x.role==='admin').length<2){t.value='admin';return toast('Нужен хотя бы один администратор')}
+    u.role=t.value;log('Роль '+u.login+': '+t.value);save();toast('Роль изменена');
+  }else if(k==='import'&&t.files&&t.files[0]){importDB(t.files[0]);t.value=''}
+});
+document.addEventListener('keydown',e=>{
+  const tg=e.target,tag=tg&&tg.tagName;
+  if(e.key==='Escape'){
+    if($('#sheet').classList.contains('open'))closeSheet();
+    else if($('#simpage.sim-full'))toggleFull();
+    return;
+  }
+  if(e.key==='Enter'&&tag==='INPUT'){
+    if(tg.closest('#authform')){e.preventDefault();const b=$('#authform [data-act=auth-go]');if(b)b.click();return}
+    if(tg.id==='npw'){e.preventDefault();const b=$('[data-act=adm-pw-ok]');if(b)b.click();return}
+    if(tg.id==='fin'){e.preventDefault();doCheck();return}
+  }
+  if(!UI.R||UI.R.name!=='play'||!PL)return;
+  if(e.key==='Enter'&&tag!=='BUTTON'&&tag!=='A'&&tag!=='INPUT'){
+    const b=$('#pf [data-act=next]')||$('#pf [data-act=th-next]')||$('#pf [data-act=check]:not(:disabled)');
+    if(b){e.preventDefault();b.click()}
+  }
+  if(PL.mode==='theory'&&tag!=='INPUT'&&tag!=='TEXTAREA'){
+    if(e.key==='ArrowRight')thNext();else if(e.key==='ArrowLeft')thPrev();
+  }
+});
+
+/* ---------- запуск ---------- */
+async function boot(){
+  applyPref();
+  await initDB();
+  hist=[location.hash||'#/'];
+  const sp=$('#intro');
+  let seen=false;try{seen=!!sessionStorage.getItem('r1c_sp')}catch(e){}
+  render();
+  if(sp){
+    if(seen||calm())sp.style.display='none';
+    else{
+      try{sessionStorage.setItem('r1c_sp','1')}catch(e){}
+      const u=user();
+      introPlay({greet:u?'С возвращением, '+u.name.trim().split(/\s+/)[0]+'!':''});
+    }
+  }
+}
+boot();
+})();
