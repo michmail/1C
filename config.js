@@ -13,5 +13,5 @@ window.R1C_CFG={
   pay:false,
   freeLessons:3,    /* сколько первых уроков бесплатно */
   gateSim:true,     /* тренажёр 1С — по подписке */
-  gateGames:false   /* игры — по подписке (false — игры всегда бесплатны) */
+  gateGames:true   /* игры — по подписке (false — игры всегда бесплатны) */
 };
