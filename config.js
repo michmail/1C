@@ -4,7 +4,7 @@
    Пока адрес пустой, сайт работает как раньше: аккаунты только в браузере, ничего не отправляется.
    ===================================================== */
 window.R1C_CFG={
-  url:'',
+  url:'https://script.google.com/macros/s/AKfycbztX3bfQyEZx_7WCz6oRXbPbPQreH7sCPABPX4NpbeMC4D5gfUkcHKhoBdti0LPhS1F/exec',
   key:'r1c-d6fe0f4a8086aa91',
   introGate:true,  /* true — стартовый экран «Войти» перед заставкой, чтобы звук был всегда; false — без него */
 
