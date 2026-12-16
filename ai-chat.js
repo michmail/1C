@@ -1,26 +1,21 @@
 /* =====================================================
    ai-chat.js — ИИ-помощник для сайта «1С Квест».
-   Работает через Cloudflare Worker.
    ===================================================== */
 (function () {
   'use strict';
 
   var WORKER_URL = 'https://1c-quest-ai-worker.michmail1976-e90.workers.dev/chat';
 
-  /* ---------- получаем данные пользователя ---------- */
   function getUserData() {
     try {
       var db = JSON.parse(localStorage.getItem('r1c_db') || '{}');
       var session = db.session;
       var user = (db.users || []).find(function (u) { return u.id === session; });
-
       var cloud = JSON.parse(localStorage.getItem('r1c_cloud') || '{}');
-      var token = cloud.tok || '';
-
       return {
         login: user ? user.login : '',
         role: user ? user.role : 'student',
-        token: token,
+        token: cloud.tok || '',
         name: user ? user.name : ''
       };
     } catch (e) {
@@ -28,79 +23,40 @@
     }
   }
 
-  /* ---------- создаём интерфейс чата ---------- */
   function createChatUI() {
     var btn = document.createElement('button');
     btn.id = 'ai-chat-btn';
     btn.innerHTML = '🤖';
     btn.title = 'ИИ-помощник';
-    btn.style.cssText = [
-      'position:fixed',
-      'bottom:80px',
-      'right:20px',
-      'width:56px',
-      'height:56px',
-      'border-radius:50%',
-      'background:#FFD800',
-      'border:2px solid #222',
-      'font-size:26px',
-      'cursor:pointer',
-      'z-index:9999',
-      'box-shadow:0 4px 12px rgba(0,0,0,.3)'
-    ].join(';');
+    btn.style.cssText = 'position:fixed;bottom:80px;right:20px;width:56px;height:56px;border-radius:50%;background:#FFD800;border:2px solid #222;font-size:26px;cursor:pointer;z-index:9999;box-shadow:0 4px 12px rgba(0,0,0,.3)';
     document.body.appendChild(btn);
 
     var panel = document.createElement('div');
     panel.id = 'ai-chat-panel';
-    panel.innerHTML = [
-      '<div id="ai-chat-head">',
-      '  <b>ИИ-помощник 1С</b>',
-      '  <button id="ai-chat-close" style="background:none;border:none;color:#fff;font-size:22px;cursor:pointer">×</button>',
-      '</div>',
-      '<div id="ai-chat-msgs"></div>',
-      '<div id="ai-chat-foot">',
-      '  <input id="ai-chat-input" type="text" placeholder="Задай вопрос по 1С..." />',
-      '  <button id="ai-chat-send">➤</button>',
-      '</div>'
-    ].join('');
-    panel.style.cssText = [
-      'position:fixed',
-      'bottom:145px',
-      'right:20px',
-      'width:320px',
-      'max-width:calc(100vw - 40px)',
-      'height:420px',
-      'background:#fff',
-      'border:2px solid #222',
-      'border-radius:14px',
-      'display:none',
-      'flex-direction:column',
-      'z-index:10000',
-      'overflow:hidden',
-      'box-shadow:0 8px 24px rgba(0,0,0,.35)',
-      'font-family:inherit'
-    ].join(';');
+    panel.innerHTML =
+      '<div id="ai-chat-head"><b>ИИ-помощник 1С</b><button id="ai-chat-close" style="background:none;border:none;color:#fff;font-size:22px;cursor:pointer">×</button></div>' +
+      '<div id="ai-chat-msgs"></div>' +
+      '<div id="ai-chat-foot"><input id="ai-chat-input" type="text" placeholder="Задай вопрос по 1С..." /><button id="ai-chat-send">➤</button></div>';
+    panel.style.cssText = 'position:fixed;bottom:145px;right:20px;width:320px;max-width:calc(100vw - 40px);height:420px;background:#fff;border:2px solid #222;border-radius:14px;display:none;flex-direction:column;z-index:10000;overflow:hidden;box-shadow:0 8px 24px rgba(0,0,0,.35);font-family:inherit';
     document.body.appendChild(panel);
 
     var style = document.createElement('style');
-    style.textContent = [
-      '#ai-chat-head{background:#222;color:#FFD800;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;font-size:15px}',
-      '#ai-chat-msgs{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px;background:#f7f7f2}',
-      '.ai-msg{padding:8px 12px;border-radius:10px;max-width:85%;font-size:14px;line-height:1.4;word-wrap:break-word}',
-      '.ai-msg.user{align-self:flex-end;background:#FFD800;color:#222;border-bottom-right-radius:2px}',
-      '.ai-msg.bot{align-self:flex-start;background:#fff;border:1px solid #ddd;color:#222;border-bottom-left-radius:2px}',
-      '.ai-msg.err{align-self:center;background:#ffe0e0;color:#c00;font-size:12px}',
-      '#ai-chat-foot{display:flex;border-top:1px solid #ddd;background:#fff}',
-      '#ai-chat-input{flex:1;border:none;padding:12px;font-size:14px;outline:none;font-family:inherit}',
-      '#ai-chat-send{border:none;background:#FFD800;color:#222;font-size:18px;padding:0 16px;cursor:pointer;border-left:1px solid #ddd}',
-      '#ai-chat-send:disabled{opacity:.4;cursor:wait}'
-    ].join('\n');
+    style.textContent =
+      '#ai-chat-head{background:#222;color:#FFD800;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;font-size:15px}' +
+      '#ai-chat-msgs{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px;background:#f7f7f2}' +
+      '.ai-msg{padding:8px 12px;border-radius:10px;max-width:85%;font-size:14px;line-height:1.4;word-wrap:break-word}' +
+      '.ai-msg.user{align-self:flex-end;background:#FFD800;color:#222;border-bottom-right-radius:2px}' +
+      '.ai-msg.bot{align-self:flex-start;background:#fff;border:1px solid #ddd;color:#222;border-bottom-left-radius:2px}' +
+      '.ai-msg.err{align-self:center;background:#ffe0e0;color:#c00;font-size:12px}' +
+      '#ai-chat-foot{display:flex;border-top:1px solid #ddd;background:#fff}' +
+      '#ai-chat-input{flex:1;border:none;padding:12px;font-size:14px;outline:none;font-family:inherit}' +
+      '#ai-chat-send{border:none;background:#FFD800;color:#222;font-size:18px;padding:0 16px;cursor:pointer;border-left:1px solid #ddd}' +
+      '#ai-chat-send:disabled{opacity:.4;cursor:wait}';
     document.head.appendChild(style);
 
     return { btn: btn, panel: panel };
   }
 
-  /* ---------- логика чата ---------- */
   function initChat() {
     var ui = createChatUI();
     var msgs = ui.panel.querySelector('#ai-chat-msgs');
@@ -131,8 +87,6 @@
       if (!text) return;
 
       var data = getUserData();
-
-      // Проверяем только логин (без токена), чтобы работало и при локальном входе
       if (!data.login) {
         addMsg('Сначала войди в профиль, чтобы пользоваться помощником.', 'err');
         return;
@@ -154,7 +108,15 @@
             role: data.role
           })
         });
-        var result = await resp.json();
+
+        var raw = await resp.text();
+        var result;
+        try {
+          result = JSON.parse(raw);
+        } catch (e) {
+          addMsg('Ошибка сервера: ' + raw.slice(0, 120), 'err');
+          return;
+        }
 
         if (result.ok) {
           addMsg(result.reply, 'bot');
