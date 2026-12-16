@@ -1,6 +1,7 @@
 /* =====================================================
    ai-chat.js — ИИ-помощник сайта «1С Квест».
-   Groq API. Роли: ученик / администратор.
+   Groq API + голос (Web Speech API).
+   Роли: ученик / администратор.
    ===================================================== */
 (function () {
   'use strict';
@@ -30,12 +31,34 @@
       var parts = h.split('/').filter(Boolean);
       return {
         page: parts[0] || 'home',
-        lessonId: parts[0] === 'lesson' ? parts[1] : (parts[0] === 'play' ? parts[1] : ''),
+        lessonId: parts[0] === 'lesson' || parts[0] === 'play' ? parts[1] : '',
         mode: parts[2] || ''
       };
     } catch (e) {
       return { page: 'home', lessonId: '', mode: '' };
     }
+  }
+
+  // Голосовой ввод (Web Speech API)
+  function createVoiceInput() {
+    var Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Recognition) return null;
+    var rec = new Recognition();
+    rec.lang = 'ru-RU';
+    rec.interimResults = false;
+    rec.maxAlternatives = 1;
+    return rec;
+  }
+
+  // Озвучка (SpeechSynthesis)
+  function speak(text) {
+    if (!window.speechSynthesis) return;
+    window.speechSynthesis.cancel();
+    var u = new SpeechSynthesisUtterance(text);
+    u.lang = 'ru-RU';
+    u.rate = 1.0;
+    u.pitch = 1.0;
+    window.speechSynthesis.speak(u);
   }
 
   function createChatUI() {
@@ -51,7 +74,11 @@
     panel.innerHTML =
       '<div id="ai-chat-head"><b>ИИ-помощник 1С</b><button id="ai-chat-close" style="background:none;border:none;color:#fff;font-size:22px;cursor:pointer">×</button></div>' +
       '<div id="ai-chat-msgs"></div>' +
-      '<div id="ai-chat-foot"><input id="ai-chat-input" type="text" placeholder="Задай вопрос по 1С..." /><button id="ai-chat-send">➤</button></div>';
+      '<div id="ai-chat-foot">' +
+        '<button id="ai-chat-mic" title="Голосовой ввод">🎤</button>' +
+        '<input id="ai-chat-input" type="text" placeholder="Задай вопрос по 1С..." />' +
+        '<button id="ai-chat-send">➤</button>' +
+      '</div>';
     panel.style.cssText = 'position:fixed;bottom:145px;right:20px;width:320px;max-width:calc(100vw - 40px);height:420px;background:#fff;border:2px solid #222;border-radius:14px;display:none;flex-direction:column;z-index:10000;overflow:hidden;box-shadow:0 8px 24px rgba(0,0,0,.35);font-family:inherit';
     document.body.appendChild(panel);
 
@@ -61,9 +88,13 @@
       '#ai-chat-msgs{flex:1;overflow-y:auto;padding:12px;display:flex;flex-direction:column;gap:8px;background:#f7f7f2}' +
       '.ai-msg{padding:8px 12px;border-radius:10px;max-width:85%;font-size:14px;line-height:1.4;word-wrap:break-word}' +
       '.ai-msg.user{align-self:flex-end;background:#FFD800;color:#222;border-bottom-right-radius:2px}' +
-      '.ai-msg.bot{align-self:flex-start;background:#fff;border:1px solid #ddd;color:#222;border-bottom-left-radius:2px}' +
+      '.ai-msg.bot{align-self:flex-start;background:#fff;border:1px solid #ddd;color:#222;border-bottom-left-radius:2px;position:relative;padding-right:30px}' +
+      '.ai-msg.bot .ai-speak{position:absolute;top:4px;right:4px;background:transparent;border:none;cursor:pointer;font-size:14px;opacity:.6}' +
+      '.ai-msg.bot .ai-speak:hover{opacity:1}' +
       '.ai-msg.err{align-self:center;background:#ffe0e0;color:#c00;font-size:12px}' +
       '#ai-chat-foot{display:flex;border-top:1px solid #ddd;background:#fff}' +
+      '#ai-chat-mic{border:none;background:#fff;font-size:18px;padding:0 12px;cursor:pointer;border-right:1px solid #ddd}' +
+      '#ai-chat-mic.rec{background:#ffd0d0;color:#c00}' +
       '#ai-chat-input{flex:1;border:none;padding:12px;font-size:14px;outline:none;font-family:inherit}' +
       '#ai-chat-send{border:none;background:#FFD800;color:#222;font-size:18px;padding:0 16px;cursor:pointer;border-left:1px solid #ddd}' +
       '#ai-chat-send:disabled{opacity:.4;cursor:wait}';
@@ -78,12 +109,21 @@
     var input = ui.panel.querySelector('#ai-chat-input');
     var sendBtn = ui.panel.querySelector('#ai-chat-send');
     var closeBtn = ui.panel.querySelector('#ai-chat-close');
+    var micBtn = ui.panel.querySelector('#ai-chat-mic');
     var busy = false;
 
-    function addMsg(text, cls) {
+    function addMsg(text, cls, speakable) {
       var el = document.createElement('div');
       el.className = 'ai-msg ' + cls;
       el.textContent = text;
+      if (speakable) {
+        var sp = document.createElement('button');
+        sp.className = 'ai-speak';
+        sp.innerHTML = '🔊';
+        sp.title = 'Озвучить';
+        sp.addEventListener('click', function () { speak(text); });
+        el.appendChild(sp);
+      }
       msgs.appendChild(el);
       msgs.scrollTop = msgs.scrollHeight;
     }
@@ -95,6 +135,43 @@
 
     ui.btn.addEventListener('click', function () { togglePanel(true); });
     closeBtn.addEventListener('click', function () { togglePanel(false); });
+
+    // Голосовой ввод
+    var rec = createVoiceInput();
+    if (!rec) {
+      micBtn.style.display = 'none';
+    } else {
+      var recording = false;
+      micBtn.addEventListener('click', function () {
+        if (recording) {
+          rec.stop();
+          return;
+        }
+        try {
+          rec.start();
+          recording = true;
+          micBtn.classList.add('rec');
+        } catch (e) {
+          addMsg('Не удалось запустить голосовой ввод: ' + e.message, 'err');
+        }
+      });
+      rec.addEventListener('result', function (e) {
+        var transcript = e.results[0][0].transcript;
+        input.value = transcript;
+        input.focus();
+      });
+      rec.addEventListener('end', function () {
+        recording = false;
+        micBtn.classList.remove('rec');
+      });
+      rec.addEventListener('error', function (e) {
+        recording = false;
+        micBtn.classList.remove('rec');
+        if (e.error !== 'no-speech' && e.error !== 'aborted') {
+          addMsg('Ошибка голоса: ' + e.error, 'err');
+        }
+      });
+    }
 
     async function send() {
       if (busy) return;
@@ -135,9 +212,9 @@
 
       var contextNote = '';
       if (ctx.page === 'lesson' && ctx.lessonId) {
-        contextNote = '\n\nСейчас ученик/админ открыл урок с ID: ' + ctx.lessonId + '.';
+        contextNote = '\n\nСейчас пользователь открыл урок с ID: ' + ctx.lessonId + '.';
       } else if (ctx.page === 'play') {
-        contextNote = '\n\nСейчас ученик/админ проходит задание (тест/теория) по уроку ' + ctx.lessonId + ', режим: ' + (ctx.mode || 'неизвестно') + '.';
+        contextNote = '\n\nСейчас пользователь проходит задание (тест/теория) по уроку ' + ctx.lessonId + ', режим: ' + (ctx.mode || 'неизвестно') + '.';
       } else if (ctx.page === 'games') {
         contextNote = '\n\nСейчас пользователь в разделе игр.';
       }
@@ -167,7 +244,7 @@
         }
 
         if (result.choices && result.choices[0] && result.choices[0].message) {
-          addMsg(result.choices[0].message.content, 'bot');
+          addMsg(result.choices[0].message.content, 'bot', true);
         } else if (result.error) {
           addMsg('Ошибка: ' + (result.error.message || JSON.stringify(result.error)), 'err');
         } else {
