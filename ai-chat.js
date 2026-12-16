@@ -1,7 +1,6 @@
 /* =====================================================
    ai-chat.js — ИИ-помощник сайта «1С Квест».
-   Groq API + мужской голос + загрузка файлов (админ).
-   Поддержка: PDF (pdf.js), DOCX (mammoth.js), TXT.
+   Groq API + мужской голос + загрузка файлов (админ) + очередь при лимите.
    ===================================================== */
 (function () {
   'use strict';
@@ -12,6 +11,9 @@
   var POS_KEY = 'r1c_ai_btn_pos';
   var SIZE_KEY = 'r1c_ai_panel_size';
   var PANEL_POS_KEY = 'r1c_ai_panel_pos';
+  var QUEUE_KEY = 'r1c_ai_file_queue';
+  var RETRY_DELAY = 60000;   // 1 минута между попытками
+  var MAX_QUEUE = 10;
 
   function getUserData() {
     try {
@@ -22,28 +24,20 @@
     } catch (e) { return { login: '', name: '', role: 'student' }; }
   }
   function isLoggedIn() { return !!getUserData().login; }
-  function isAdmin() {
-    var u = getUserData();
-    return u.role === 'admin' || u.login === 'admin';
-  }
+  function isAdmin() { var u = getUserData(); return u.role === 'admin' || u.login === 'admin'; }
 
   function getPageContext() {
     try {
       var h = (location.hash || '#/').replace(/^#\/?/, '');
       var parts = h.split('/').filter(Boolean);
-      return {
-        page: parts[0] || 'home',
-        lessonId: (parts[0] === 'lesson' || parts[0] === 'play') ? parts[1] : '',
-        mode: parts[2] || ''
-      };
+      return { page: parts[0] || 'home', lessonId: (parts[0] === 'lesson' || parts[0] === 'play') ? parts[1] : '', mode: parts[2] || '' };
     } catch (e) { return { page: 'home', lessonId: '', mode: '' }; }
   }
 
   function createVoiceInput() {
     var R = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!R) return null;
-    var rec = new R();
-    rec.lang = 'ru-RU'; rec.interimResults = false; rec.maxAlternatives = 1;
+    var rec = new R(); rec.lang = 'ru-RU'; rec.interimResults = false; rec.maxAlternatives = 1;
     return rec;
   }
 
@@ -57,10 +51,10 @@
   function pickMaleRuVoice() {
     var voices = getVoices().filter(function (v) { return /ru[-_]RU|ru\b/i.test(v.lang || ''); });
     if (!voices.length) return null;
-    var maleHints = ['dmitr', 'yuri', 'yury', 'pavel', 'ivan', 'maxim', 'alexey', 'alex', 'male', 'муж', 'дмитр', 'юри', 'павел', 'иван', 'максим'];
+    var hints = ['dmitr', 'yuri', 'yury', 'pavel', 'ivan', 'maxim', 'alexey', 'alex', 'male', 'муж', 'дмитр', 'юри', 'павел', 'иван', 'максим'];
     for (var i = 0; i < voices.length; i++) {
       var n = (voices[i].name || '').toLowerCase();
-      if (maleHints.some(function (h) { return n.indexOf(h) >= 0; })) return voices[i];
+      if (hints.some(function (h) { return n.indexOf(h) >= 0; })) return voices[i];
     }
     var local = voices.filter(function (v) { return v.localService; });
     if (local.length) return local[0];
@@ -109,74 +103,146 @@
   // --- ЧТЕНИЕ ФАЙЛОВ ---
   function readTxt(file) {
     return new Promise(function (resolve, reject) {
-      var reader = new FileReader();
-      reader.onload = function (e) { resolve(e.target.result || ''); };
-      reader.onerror = function () { reject(new Error('Не удалось прочитать TXT')); };
-      reader.readAsText(file);
+      var r = new FileReader();
+      r.onload = function (e) { resolve(e.target.result || ''); };
+      r.onerror = function () { reject(new Error('Не удалось прочитать TXT')); };
+      r.readAsText(file);
     });
   }
-
   function readPdf(file) {
     return new Promise(function (resolve, reject) {
       if (!window.pdfjsLib) { reject(new Error('pdf.js не загружен')); return; }
-      window.pdfjsLib.GlobalWorkerOptions.workerSrc =
-        'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.2.2/pdf.worker.js';
-      var reader = new FileReader();
-      reader.onload = function (e) {
-        var typedArray = new Uint8Array(e.target.result);
-        window.pdfjsLib.getDocument({ data: typedArray }).promise.then(function (pdf) {
-          var pages = [];
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.2.2/pdf.worker.js';
+      var r = new FileReader();
+      r.onload = function (e) {
+        var ta = new Uint8Array(e.target.result);
+        window.pdfjsLib.getDocument({ data: ta }).promise.then(function (pdf) {
           var promises = [];
           for (var i = 1; i <= pdf.numPages; i++) {
             promises.push(pdf.getPage(i).then(function (page) {
-              return page.getTextContent().then(function (content) {
-                return content.items.map(function (item) { return item.str; }).join(' ');
+              return page.getTextContent().then(function (c) {
+                return c.items.map(function (it) { return it.str; }).join(' ');
               });
             }));
           }
-          Promise.all(promises).then(function (texts) {
-            resolve(texts.join('\n\n'));
-          }).catch(reject);
+          Promise.all(promises).then(function (texts) { resolve(texts.join('\n\n')); }).catch(reject);
         }).catch(reject);
       };
-      reader.onerror = function () { reject(new Error('Не удалось прочитать PDF')); };
-      reader.readAsArrayBuffer(file);
+      r.onerror = function () { reject(new Error('Не удалось прочитать PDF')); };
+      r.readAsArrayBuffer(file);
     });
   }
-
   function readDocx(file) {
     return new Promise(function (resolve, reject) {
       if (!window.mammoth) { reject(new Error('mammoth.js не загружен')); return; }
-      var reader = new FileReader();
-      reader.onload = function (e) {
+      var r = new FileReader();
+      r.onload = function (e) {
         window.mammoth.extractRawText({ arrayBuffer: e.target.result })
-          .then(function (result) { resolve(result.value || ''); })
-          .catch(reject);
+          .then(function (res) { resolve(res.value || ''); }).catch(reject);
       };
-      reader.onerror = function () { reject(new Error('Не удалось прочитать DOCX')); };
-      reader.readAsArrayBuffer(file);
+      r.onerror = function () { reject(new Error('Не удалось прочитать DOCX')); };
+      r.readAsArrayBuffer(file);
     });
   }
-
   function readFile(file) {
-    var name = (file.name || '').toLowerCase();
-    if (name.endsWith('.txt')) return readTxt(file);
-    if (name.endsWith('.pdf')) return readPdf(file);
-    if (name.endsWith('.docx')) return readDocx(file);
+    var n = (file.name || '').toLowerCase();
+    if (n.endsWith('.txt')) return readTxt(file);
+    if (n.endsWith('.pdf')) return readPdf(file);
+    if (n.endsWith('.docx')) return readDocx(file);
     return Promise.reject(new Error('Поддерживаются только TXT, PDF, DOCX'));
   }
 
+  // --- ОЧЕРЕДЬ ФАЙЛОВ ---
+  function getQueue() {
+    try { return JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]'); } catch (e) { return []; }
+  }
+  function saveQueue(q) {
+    try { localStorage.setItem(QUEUE_KEY, JSON.stringify(q)); } catch (e) {}
+    try { window.dispatchEvent(new CustomEvent('r1c-ai-queue')); } catch (e) {}
+  }
+  function addToQueue(item) {
+    var q = getQueue();
+    if (q.length >= MAX_QUEUE) q.shift();
+    q.push(item);
+    saveQueue(q);
+  }
+  function removeFromQueue(id) {
+    var q = getQueue().filter(function (x) { return x.id !== id; });
+    saveQueue(q);
+  }
+  function updateQueueItem(id, patch) {
+    var q = getQueue().map(function (x) { return x.id === id ? Object.assign({}, x, patch) : x; });
+    saveQueue(q);
+  }
+
+  // Обработка одного файла из очереди
+  async function processQueueItem(item) {
+    var prompt = 'Проанализируй следующий учебный материал по 1С и составь на его основе тест: 5 вопросов с 4 вариантами ответов каждый, укажи правильный ответ и краткое объяснение. Материал:\n\n' + (item.text || '').slice(0, 12000);
+    try {
+      var resp = await fetch(API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + GROQ_KEY },
+        body: JSON.stringify({
+          model: MODEL,
+          messages: [
+            { role: 'system', content: 'Ты ИИ-помощник сайта «1С Квест» в режиме АДМИНИСТРАТОРА. Ты создаёшь учебные материалы, тесты и задания по 1С. Отвечай на русском, структурированно.' },
+            { role: 'user', content: prompt }
+          ],
+          max_tokens: 1500
+        })
+      });
+      if (resp.status === 429) {
+        // Лимит — оставляем в очереди
+        return { ok: false, rate: true };
+      }
+      var raw = await resp.text();
+      var result = JSON.parse(raw);
+      if (result.choices && result.choices[0] && result.choices[0].message) {
+        return { ok: true, answer: result.choices[0].message.content };
+      }
+      return { ok: false, error: 'no_answer' };
+    } catch (e) {
+      return { ok: false, error: e.message || 'network' };
+    }
+  }
+
+  // Авто-обработка очереди (раз в минуту)
+  var _queueTimer = null;
+  function startQueueProcessor(onResult) {
+    if (_queueTimer) clearInterval(_queueTimer);
+    _queueTimer = setInterval(async function () {
+      if (!isAdmin()) return;
+      var q = getQueue().filter(function (x) { return x.status !== 'done' && x.status !== 'error'; });
+      if (!q.length) return;
+      for (var i = 0; i < q.length; i++) {
+        var item = q[i];
+        updateQueueItem(item.id, { status: 'processing' });
+        var res = await processQueueItem(item);
+        if (res.ok) {
+          updateQueueItem(item.id, { status: 'done', answer: res.answer, doneAt: Date.now() });
+          if (onResult) onResult(item, res.answer);
+        } else if (res.rate) {
+          updateQueueItem(item.id, { status: 'queued', lastError: 'rate_limit' });
+          break; // ждём следующего тика
+        } else {
+          updateQueueItem(item.id, { status: 'error', lastError: res.error || 'unknown' });
+        }
+      }
+    }, RETRY_DELAY);
+  }
+
+  // --- UI ---
   function createChatUI() {
     var btn = document.createElement('button');
     btn.id = 'ai-chat-btn';
     btn.title = 'ИИ-помощник (перетащи, чтобы переместить)';
     btn.innerHTML = botSvg(42);
     btn.style.cssText = [
-      'position:fixed', 'bottom:80px', 'right:20px', 'width:68px', 'height:68px',
-      'border-radius:50%', 'background:var(--ai-bg)', 'color:var(--ai-fg)',
-      'border:2px solid var(--ai-border)', 'padding:0', 'display:none',
-      'align-items:center', 'justify-content:center', 'cursor:grab', 'z-index:9999',
-      'touch-action:none', 'user-select:none', 'box-shadow:var(--ai-shadow)',
+      'position:fixed','bottom:80px','right:20px','width:68px','height:68px',
+      'border-radius:50%','background:var(--ai-bg)','color:var(--ai-fg)',
+      'border:2px solid var(--ai-border)','padding:0','display:none',
+      'align-items:center','justify-content:center','cursor:grab','z-index:9999',
+      'touch-action:none','user-select:none','box-shadow:var(--ai-shadow)',
       'opacity:.85',
       'transition:opacity .2s ease,transform .2s ease,background .25s ease,color .25s ease,border-color .25s ease,box-shadow .25s ease'
     ].join(';');
@@ -204,16 +270,10 @@
       '<div id="ai-chat-resize" title="Потяни, чтобы изменить размер"></div>';
 
     panel.style.cssText = [
-      'position:fixed', 'bottom:170px', 'right:20px',
-      'width:340px', 'max-width:calc(100vw - 24px)', 'height:460px',
-      'min-width:260px', 'min-height:300px',
-      'display:none',
-      'flex-direction:column', 'z-index:10000', 'overflow:hidden',
-      'font-family:inherit',
-      'background:var(--ai-panel-bg)', 'color:var(--ai-panel-fg)',
-      'border:2px solid var(--ai-panel-border)',
-      'border-radius:var(--ai-panel-radius)',
-      'box-shadow:var(--ai-panel-shadow)'
+      'position:fixed','bottom:170px','right:20px','width:340px','max-width:calc(100vw - 24px)','height:460px',
+      'min-width:260px','min-height:300px','display:none','flex-direction:column','z-index:10000','overflow:hidden',
+      'font-family:inherit','background:var(--ai-panel-bg)','color:var(--ai-panel-fg)',
+      'border:2px solid var(--ai-panel-border)','border-radius:var(--ai-panel-radius)','box-shadow:var(--ai-panel-shadow)'
     ].join(';');
     document.body.appendChild(panel);
 
@@ -424,10 +484,7 @@
       });
     }
 
-    // --- ЗАГРУЗКА ФАЙЛОВ (только админ) ---
-    if (isAdmin()) {
-      fileBtn.style.display = 'block';
-    }
+    if (isAdmin()) fileBtn.style.display = 'block';
 
     fileBtn.addEventListener('click', function () {
       if (!isAdmin()) { addMsg('Загрузка файлов доступна только администратору.', 'err'); return; }
@@ -438,7 +495,6 @@
       var file = e.target.files[0];
       if (!file) return;
       fileInput.value = '';
-
       if (!isAdmin()) { addMsg('Загрузка файлов доступна только администратору.', 'err'); return; }
 
       addMsg('📎 Загружен файл: ' + file.name + ' (' + Math.round(file.size/1024) + ' КБ). Читаю...', 'user');
@@ -446,46 +502,21 @@
       try {
         var text = await readFile(file);
         if (!text || !text.trim()) { addMsg('Не удалось извлечь текст из файла.', 'err'); return; }
+        var trimmed = text.trim().slice(0, 12000);
+        addMsg('📄 Текст извлечён (' + trimmed.length + ' символов). Ставлю в очередь на обработку...', 'user');
 
-        var trimmed = text.trim().slice(0, 12000); // ограничение, чтобы не превысить лимит токенов
-        addMsg('📄 Текст извлечён (' + trimmed.length + ' символов). Отправляю ИИ для генерации теста...', 'user');
-
-        busy = true; sendBtn.disabled = true; typing.hidden = false;
-
-        var prompt = 'Проанализируй следующий учебный материал по 1С и составь на его основе тест: 5 вопросов с 4 вариантами ответов каждый, укажи правильный ответ и краткое объяснение. Материал:\n\n' + trimmed;
-
-        var resp = await fetch(API_URL, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + GROQ_KEY },
-          body: JSON.stringify({
-            model: MODEL,
-            messages: [
-              { role: 'system', content: 'Ты ИИ-помощник сайта «1С Квест» в режиме АДМИНИСТРАТОРА. Ты создаёшь учебные материалы, тесты и задания по 1С. Отвечай на русском, структурированно.' },
-              { role: 'user', content: prompt }
-            ],
-            max_tokens: 1500
-          })
-        });
-
-        var raw = await resp.text();
-        var result;
-        try { result = JSON.parse(raw); } catch (e) {
-          typing.hidden = true;
-          addMsg('Ошибка сервера: ' + raw.slice(0, 200), 'err'); return;
-        }
-
-        typing.hidden = true;
-        if (result.choices && result.choices[0] && result.choices[0].message) {
-          addMsg(result.choices[0].message.content, 'bot', true);
-        } else {
-          addMsg('Не удалось получить ответ. ' + raw.slice(0, 200), 'err');
-        }
+        var item = { id: 'f' + Date.now() + Math.random().toString(36).slice(2,6), name: file.name, text: trimmed, status: 'queued', created: Date.now() };
+        addToQueue(item);
+        addMsg('Файл добавлен в очередь. Если ИИ сейчас недоступен (лимит), обработка начнётся автоматически, когда лимит восстановится.', 'bot');
       } catch (err) {
-        typing.hidden = true;
         addMsg('Ошибка чтения файла: ' + (err.message || err), 'err');
-      } finally {
-        busy = false; sendBtn.disabled = false;
       }
+    });
+
+    // Обработка очереди
+    startQueueProcessor(function (item, answer) {
+      addMsg('✅ Файл «' + item.name + '» обработан. Результат:', 'bot');
+      addMsg(answer, 'bot', true);
     });
 
     async function send() {
@@ -494,15 +525,11 @@
       if (!text) return;
 
       var user = getUserData();
-      if (!user.login) {
-        addMsg('Сначала войди в профиль на сайте, чтобы пользоваться помощником.', 'err');
-        return;
-      }
+      if (!user.login) { addMsg('Сначала войди в профиль на сайте, чтобы пользоваться помощником.', 'err'); return; }
 
       addMsg(text, 'user');
       input.value = '';
-      busy = true; sendBtn.disabled = true;
-      typing.hidden = false;
+      busy = true; sendBtn.disabled = true; typing.hidden = false;
 
       var ctx = getPageContext();
       var admin = isAdmin();
@@ -529,19 +556,22 @@
           })
         });
 
+        if (resp.status === 429) {
+          typing.hidden = true;
+          addMsg('Лимит ИИ исчерпан. Сообщение добавлено в очередь — ответ придёт автоматически, когда лимит восстановится.', 'err');
+          // Кладём в очередь как текстовый запрос
+          addToQueue({ id: 'm' + Date.now() + Math.random().toString(36).slice(2,6), name: 'Вопрос', text: text, prompt: systemPrompt + contextNote, status: 'queued', created: Date.now() });
+          return;
+        }
+
         var raw = await resp.text();
         var result;
-        try { result = JSON.parse(raw); } catch (e) {
-          typing.hidden = true;
-          addMsg('Ошибка сервера: ' + raw.slice(0, 200), 'err'); return;
-        }
+        try { result = JSON.parse(raw); } catch (e) { typing.hidden = true; addMsg('Ошибка сервера: ' + raw.slice(0, 200), 'err'); return; }
 
         typing.hidden = true;
         if (result.choices && result.choices[0] && result.choices[0].message) {
           addMsg(result.choices[0].message.content, 'bot', true);
-          if (ui.btn.style.display !== 'none') {
-            ui.btn.classList.remove('pulse'); void ui.btn.offsetWidth; ui.btn.classList.add('pulse');
-          }
+          if (ui.btn.style.display !== 'none') { ui.btn.classList.remove('pulse'); void ui.btn.offsetWidth; ui.btn.classList.add('pulse'); }
         } else if (result.error) {
           addMsg('Ошибка: ' + (result.error.message || JSON.stringify(result.error)), 'err');
         } else {
@@ -568,6 +598,17 @@
     window.addEventListener('storage', function (e) { if (e.key === 'r1c_db') updateVisibility(); });
     setInterval(updateVisibility, 2000);
   }
+
+  // Экспорт для админ-панели
+  window.R1CAIQueue = {
+    getQueue: getQueue,
+    saveQueue: saveQueue,
+    addToQueue: addToQueue,
+    removeFromQueue: removeFromQueue,
+    updateQueueItem: updateQueueItem,
+    processQueueItem: processQueueItem,
+    isAdmin: isAdmin
+  };
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initChat);
   else initChat();
