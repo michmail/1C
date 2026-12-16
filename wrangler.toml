@@ -4,8 +4,8 @@ compatibility_date = "2025-01-01"
 
 [[d1_databases]]
 binding = "DB"
-database_name = "1c_quest_ai"
-database_id = "ВСТАВЬТЕ_СЮДА_ВАШ_DATABASE_ID_ИЗ_CLOUDFLARE"
+database_name = "1c-quest-ai"
+database_id = "5cc3fd6b-a555-434d-bb98-da59b1d92f8e"
 
 [ai]
 binding = "AI"
