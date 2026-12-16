@@ -1,6 +1,6 @@
 /* =====================================================
    ai-chat.js — ИИ-помощник для сайта «1С Квест».
-   Подключается к Cloudflare Worker.
+   Работает через Cloudflare Worker.
    ===================================================== */
 (function () {
   'use strict';
@@ -14,7 +14,6 @@
       var session = db.session;
       var user = (db.users || []).find(function (u) { return u.id === session; });
 
-      // Токен облака из отдельного ключа r1c_cloud
       var cloud = JSON.parse(localStorage.getItem('r1c_cloud') || '{}');
       var token = cloud.tok || '';
 
@@ -83,7 +82,6 @@
     ].join(';');
     document.body.appendChild(panel);
 
-    // Стили для внутренних элементов
     var style = document.createElement('style');
     style.textContent = [
       '#ai-chat-head{background:#222;color:#FFD800;padding:10px 14px;display:flex;justify-content:space-between;align-items:center;font-size:15px}',
@@ -134,7 +132,8 @@
 
       var data = getUserData();
 
-      if (!data.login || !data.token) {
+      // Проверяем только логин (без токена), чтобы работало и при локальном входе
+      if (!data.login) {
         addMsg('Сначала войди в профиль, чтобы пользоваться помощником.', 'err');
         return;
       }
@@ -150,7 +149,7 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             login: data.login,
-            token: data.token,
+            token: data.token || '',
             message: text,
             role: data.role
           })
