@@ -1,11 +1,11 @@
 name = "1c-quest-ai"
 main = "src/index.js"
-compatibility_date = "2026-12-01"
+compatibility_date = "2025-01-01"
 
 [[d1_databases]]
 binding = "DB"
-database_name = "1c-quest-ai"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_name = "1c_quest_ai"
+database_id = "ВСТАВЬТЕ_СЮДА_ВАШ_DATABASE_ID_ИЗ_CLOUDFLARE"
 
 [ai]
 binding = "AI"
