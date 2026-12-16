@@ -1,7 +1,7 @@
 /* =====================================================
    ai-chat.js — ИИ-помощник сайта «1С Квест».
-   Groq API + голос + перетаскиваемая иконка + окно с resize.
-   Адаптируется под стили: note / tg / vk / aqua и light/dark.
+   Groq API + голос + перетаскиваемая круглая полупрозрачная иконка.
+   Окно: resize, перемещение, сворачивание, адаптация под стили.
    ===================================================== */
 (function () {
   'use strict';
@@ -18,16 +18,9 @@
       var db = JSON.parse(localStorage.getItem('r1c_db') || '{}');
       var session = db.session;
       var user = (db.users || []).find(function (u) { return u.id === session; });
-      return {
-        login: user ? user.login : '',
-        name: user ? user.name : '',
-        role: user ? user.role : 'student'
-      };
-    } catch (e) {
-      return { login: '', name: '', role: 'student' };
-    }
+      return { login: user ? user.login : '', name: user ? user.name : '', role: user ? user.role : 'student' };
+    } catch (e) { return { login: '', name: '', role: 'student' }; }
   }
-
   function isLoggedIn() { return !!getUserData().login; }
 
   function getPageContext() {
@@ -36,21 +29,17 @@
       var parts = h.split('/').filter(Boolean);
       return {
         page: parts[0] || 'home',
-        lessonId: parts[0] === 'lesson' || parts[0] === 'play' ? parts[1] : '',
+        lessonId: (parts[0] === 'lesson' || parts[0] === 'play') ? parts[1] : '',
         mode: parts[2] || ''
       };
-    } catch (e) {
-      return { page: 'home', lessonId: '', mode: '' };
-    }
+    } catch (e) { return { page: 'home', lessonId: '', mode: '' }; }
   }
 
   function createVoiceInput() {
-    var Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!Recognition) return null;
-    var rec = new Recognition();
-    rec.lang = 'ru-RU';
-    rec.interimResults = false;
-    rec.maxAlternatives = 1;
+    var R = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!R) return null;
+    var rec = new R();
+    rec.lang = 'ru-RU'; rec.interimResults = false; rec.maxAlternatives = 1;
     return rec;
   }
 
@@ -58,14 +47,12 @@
     if (!window.speechSynthesis) return;
     window.speechSynthesis.cancel();
     var u = new SpeechSynthesisUtterance(text);
-    u.lang = 'ru-RU';
-    u.rate = 1.0;
-    u.pitch = 1.0;
+    u.lang = 'ru-RU'; u.rate = 1.0; u.pitch = 1.0;
     window.speechSynthesis.speak(u);
   }
 
   function botSvg(size) {
-    var s = size || 46;
+    var s = size || 42;
     return '<svg viewBox="0 0 64 64" width="' + s + '" height="' + s + '" aria-hidden="true">' +
       '<rect x="16" y="22" width="32" height="24" rx="10" fill="currentColor"/>' +
       '<circle cx="25" cy="33" r="4" fill="var(--ai-eye-bg)"/>' +
@@ -77,20 +64,23 @@
   }
 
   function createChatUI() {
+    // --- Круглая полупрозрачная иконка ---
     var btn = document.createElement('button');
     btn.id = 'ai-chat-btn';
     btn.title = 'ИИ-помощник (перетащи, чтобы переместить)';
-    btn.innerHTML = botSvg(46);
+    btn.innerHTML = botSvg(42);
     btn.style.cssText = [
-      'position:fixed','bottom:80px','right:20px','width:76px','height:76px',
-      'border-radius:50%','background:var(--ai-bg)','color:var(--ai-fg)',
-      'border:2px solid var(--ai-border)','padding:0','display:none',
-      'align-items:center','justify-content:center','cursor:grab','z-index:9999',
-      'touch-action:none','user-select:none','box-shadow:var(--ai-shadow)',
-      'transition:background .25s ease,color .25s ease,border-color .25s ease,box-shadow .25s ease,transform .2s ease'
+      'position:fixed', 'bottom:80px', 'right:20px', 'width:68px', 'height:68px',
+      'border-radius:50%', 'background:var(--ai-bg)', 'color:var(--ai-fg)',
+      'border:2px solid var(--ai-border)', 'padding:0', 'display:none',
+      'align-items:center', 'justify-content:center', 'cursor:grab', 'z-index:9999',
+      'touch-action:none', 'user-select:none', 'box-shadow:var(--ai-shadow)',
+      'opacity:.85',
+      'transition:opacity .2s ease,transform .2s ease,background .25s ease,color .25s ease,border-color .25s ease,box-shadow .25s ease'
     ].join(';');
     document.body.appendChild(btn);
 
+    // --- Панель чата ---
     var panel = document.createElement('div');
     panel.id = 'ai-chat-panel';
     panel.innerHTML =
@@ -109,26 +99,41 @@
         '<button id="ai-chat-send">➤</button>' +
       '</div>' +
       '<div id="ai-chat-resize" title="Потяни, чтобы изменить размер"></div>';
-    panel.style.cssText = 'position:fixed;bottom:175px;right:20px;width:340px;max-width:calc(100vw - 40px);height:460px;min-width:260px;min-height:300px;display:none;flex-direction:column;z-index:10000;overflow:hidden;font-family:inherit;background:var(--ai-panel-bg);color:var(--ai-panel-fg);border:2px solid var(--ai-panel-border);border-radius:var(--ai-panel-radius);box-shadow:var(--ai-panel-shadow);transform-origin:bottom right;opacity:0;transform:scale(.92) translateY(10px);transition:opacity .22s ease,transform .22s cubic-bezier(.2,1.2,.4,1),background .25s ease,border-radius .25s ease,box-shadow .25s ease';
+
+    // Изначально панель скрыта полностью (display:none) и без анимаций
+    panel.style.cssText = [
+      'position:fixed', 'bottom:170px', 'right:20px',
+      'width:340px', 'max-width:calc(100vw - 24px)', 'height:460px',
+      'min-width:260px', 'min-height:300px',
+      'display:none',
+      'flex-direction:column', 'z-index:10000', 'overflow:hidden',
+      'font-family:inherit',
+      'background:var(--ai-panel-bg)', 'color:var(--ai-panel-fg)',
+      'border:2px solid var(--ai-panel-border)',
+      'border-radius:var(--ai-panel-radius)',
+      'box-shadow:var(--ai-panel-shadow)'
+    ].join(';');
     document.body.appendChild(panel);
 
     var style = document.createElement('style');
     style.textContent =
-      ':root{--ai-bg:#FFD800;--ai-fg:#222;--ai-border:#222;--ai-accent:#222;--ai-eye-bg:#FFD800;--ai-shadow:0 4px 12px rgba(0,0,0,.3);--ai-radius:50%;' +
+      ':root{--ai-bg:rgba(255,216,0,.85);--ai-fg:#222;--ai-border:rgba(34,34,34,.9);--ai-accent:#222;--ai-eye-bg:#FFD800;--ai-shadow:0 4px 14px rgba(0,0,0,.28);--ai-radius:50%;' +
         '--ai-panel-bg:#fff;--ai-panel-fg:#222;--ai-panel-border:#222;--ai-panel-radius:16px;--ai-panel-shadow:0 14px 40px rgba(0,0,0,.35);--ai-head-bg:#222;--ai-head-fg:#FFD800;--ai-msg-bg:#fff;--ai-msg-border:#ddd;--ai-msg-user-bg:#FFD800;--ai-msg-user-fg:#222;--ai-input-bg:#fff;--ai-foot-border:#ddd;--ai-resize:#bbb}' +
-      'html[data-mode="dark"]{--ai-panel-bg:#1C1C1E;--ai-panel-fg:#fff;--ai-panel-border:#3A3A3C;--ai-msg-bg:#2C2C2E;--ai-msg-border:#3A3A3C;--ai-msg-user-bg:#FFD800;--ai-msg-user-fg:#222;--ai-input-bg:#2C2C2E;--ai-foot-border:#3A3A3C;--ai-resize:#5A5A5C}' +
-      'html[data-skin="tg"]{--ai-bg:#3390EC;--ai-fg:#fff;--ai-border:transparent;--ai-accent:#fff;--ai-eye-bg:#3390EC;--ai-shadow:0 6px 20px rgba(0,0,0,.25);--ai-radius:22px;--ai-panel-radius:22px;--ai-panel-bg:#fff;--ai-panel-border:transparent;--ai-head-bg:#fff;--ai-head-fg:#000}' +
-      'html[data-skin="tg"][data-mode="dark"]{--ai-panel-bg:#1C1C1E;--ai-panel-fg:#fff;--ai-panel-border:transparent;--ai-head-bg:#1C1C1E;--ai-head-fg:#fff;--ai-msg-bg:#2C2C2E;--ai-msg-border:#3A3A3C;--ai-input-bg:#2C2C2E}' +
-      'html[data-skin="vk"]{--ai-bg:#0077FF;--ai-fg:#fff;--ai-border:transparent;--ai-accent:#fff;--ai-eye-bg:#0077FF;--ai-shadow:0 4px 14px rgba(0,119,255,.4);--ai-radius:16px;--ai-panel-radius:12px;--ai-panel-bg:#fff;--ai-panel-border:transparent;--ai-head-bg:#0077FF;--ai-head-fg:#fff}' +
-      'html[data-skin="vk"][data-mode="dark"]{--ai-panel-bg:#222;--ai-panel-fg:#E1E3E6;--ai-head-bg:#2C2D2E;--ai-head-fg:#E1E3E6;--ai-msg-bg:#2C2D2E;--ai-msg-border:#3F4042;--ai-input-bg:#2C2D2E;--ai-foot-border:#3F4042}' +
+      'html[data-mode="dark"]{--ai-panel-bg:#1C1C1E;--ai-panel-fg:#fff;--ai-panel-border:#3A3A3C;--ai-msg-bg:#2C2C2E;--ai-msg-border:#3A3A3C;--ai-msg-user-bg:#FFD800;--ai-msg-user-fg:#222;--ai-input-bg:#2C2C2E;--ai-foot-border:#3A3A3C;--ai-resize:#5A5A5C;--ai-bg:rgba(255,216,0,.8);--ai-border:rgba(255,255,255,.35);--ai-eye-bg:#1C1C1E}' +
+      'html[data-skin="tg"]{--ai-bg:rgba(51,144,236,.85);--ai-fg:#fff;--ai-border:rgba(255,255,255,.25);--ai-accent:#fff;--ai-eye-bg:#3390EC;--ai-shadow:0 6px 20px rgba(0,0,0,.25);--ai-radius:50%;--ai-panel-radius:22px;--ai-panel-bg:#fff;--ai-panel-border:transparent;--ai-head-bg:#fff;--ai-head-fg:#000}' +
+      'html[data-skin="tg"][data-mode="dark"]{--ai-panel-bg:#1C1C1E;--ai-panel-fg:#fff;--ai-panel-border:transparent;--ai-head-bg:#1C1C1E;--ai-head-fg:#fff;--ai-msg-bg:#2C2C2E;--ai-msg-border:#3A3A3C;--ai-input-bg:#2C2C2E;--ai-bg:rgba(51,144,236,.8);--ai-eye-bg:#1C1C1E}' +
+      'html[data-skin="vk"]{--ai-bg:rgba(0,119,255,.85);--ai-fg:#fff;--ai-border:rgba(255,255,255,.25);--ai-accent:#fff;--ai-eye-bg:#0077FF;--ai-shadow:0 4px 14px rgba(0,119,255,.4);--ai-radius:50%;--ai-panel-radius:12px;--ai-panel-bg:#fff;--ai-panel-border:transparent;--ai-head-bg:#0077FF;--ai-head-fg:#fff}' +
+      'html[data-skin="vk"][data-mode="dark"]{--ai-panel-bg:#222;--ai-panel-fg:#E1E3E6;--ai-head-bg:#2C2D2E;--ai-head-fg:#E1E3E6;--ai-msg-bg:#2C2D2E;--ai-msg-border:#3F4042;--ai-input-bg:#2C2D2E;--ai-foot-border:#3F4042;--ai-bg:rgba(0,119,255,.8);--ai-eye-bg:#222}' +
       'html[data-skin="aqua"]{--ai-bg:rgba(255,255,255,.18);--ai-fg:#fff;--ai-border:rgba(255,255,255,.55);--ai-accent:#5FE0FF;--ai-eye-bg:rgba(255,255,255,.2);--ai-shadow:0 8px 26px rgba(0,30,64,.35);--ai-radius:50%;' +
         '--ai-panel-bg:rgba(8,48,86,.55);--ai-panel-fg:#fff;--ai-panel-border:rgba(255,255,255,.35);--ai-head-bg:rgba(0,0,0,.25);--ai-head-fg:#fff;--ai-msg-bg:rgba(255,255,255,.14);--ai-msg-border:rgba(255,255,255,.25);--ai-msg-user-bg:rgba(95,224,255,.35);--ai-msg-user-fg:#fff;--ai-input-bg:rgba(255,255,255,.1);--ai-foot-border:rgba(255,255,255,.2);--ai-resize:rgba(255,255,255,.45)}' +
       'html[data-skin="aqua"] #ai-chat-btn{backdrop-filter:blur(18px) saturate(1.7);-webkit-backdrop-filter:blur(18px) saturate(1.7)}' +
       'html[data-skin="aqua"] #ai-chat-panel{backdrop-filter:blur(26px) saturate(1.7);-webkit-backdrop-filter:blur(26px) saturate(1.7)}' +
-      '#ai-chat-btn{border-radius:var(--ai-radius)!important}' +
+      '#ai-chat-btn:hover{opacity:1;transform:scale(1.05)}' +
+      '#ai-chat-btn:active{cursor:grabbing;transform:scale(.96)}' +
       '#ai-chat-btn.pulse{animation:aiPulse 1.1s ease}' +
       '@keyframes aiPulse{0%{transform:scale(1)}30%{transform:scale(1.15) rotate(-4deg)}60%{transform:scale(.96)}100%{transform:scale(1)}}' +
-      '#ai-chat-panel.open{opacity:1;transform:scale(1) translateY(0)}' +
+      '#ai-chat-panel{animation:aiPanelIn .25s cubic-bezier(.2,1.2,.4,1)}' +
+      '@keyframes aiPanelIn{from{opacity:0;transform:translateY(12px) scale(.94)}to{opacity:1;transform:none}}' +
       '#ai-chat-panel.min{height:52px!important;min-height:52px!important}' +
       '#ai-chat-panel.min #ai-chat-msgs,#ai-chat-panel.min #ai-chat-foot,#ai-chat-panel.min #ai-chat-typing,#ai-chat-panel.min #ai-chat-resize{display:none}' +
       '#ai-chat-head{background:var(--ai-head-bg);color:var(--ai-head-fg);padding:10px 12px;display:flex;justify-content:space-between;align-items:center;font-size:15px;cursor:move;user-select:none}' +
@@ -161,7 +166,7 @@
       '#ai-chat-send:active{transform:scale(.94)}' +
       '#ai-chat-send:disabled{opacity:.4;cursor:wait}' +
       '#ai-chat-resize{position:absolute;right:0;bottom:0;width:18px;height:18px;cursor:nwse-resize;background:linear-gradient(135deg,transparent 50%,var(--ai-resize) 50%,var(--ai-resize) 60%,transparent 60%,transparent 70%,var(--ai-resize) 70%,var(--ai-resize) 80%,transparent 80%);opacity:.7}' +
-      '@media(max-width:480px){#ai-chat-panel{width:calc(100vw - 24px);right:12px;bottom:150px}}';
+      '@media(max-width:480px){#ai-chat-panel{width:calc(100vw - 24px);right:12px;bottom:160px}}';
     document.head.appendChild(style);
 
     return { btn: btn, panel: panel };
@@ -170,7 +175,7 @@
   function makeDraggable(btn) {
     var dragging = false, moved = false, sx = 0, sy = 0, sl = 0, st = 0;
     function apply(left, top) {
-      var size = 76;
+      var size = 68;
       left = Math.max(0, Math.min(window.innerWidth - size, left));
       top = Math.max(0, Math.min(window.innerHeight - size, top));
       btn.style.left = left + 'px'; btn.style.top = top + 'px';
@@ -200,7 +205,6 @@
   }
 
   function makePanelInteractive(panel) {
-    // Перетаскивание окна за заголовок
     var head = panel.querySelector('#ai-chat-head');
     var dragging = false, sx = 0, sy = 0, sl = 0, st = 0;
     head.addEventListener('pointerdown', function (e) {
@@ -226,7 +230,6 @@
       } catch (e) {}
     });
 
-    // Resize
     var rz = panel.querySelector('#ai-chat-resize');
     var resizing = false, rsx = 0, rsy = 0, rsw = 0, rsh = 0;
     rz.addEventListener('pointerdown', function (e) {
@@ -246,7 +249,6 @@
       try { localStorage.setItem(SIZE_KEY, JSON.stringify({ w: panel.offsetWidth, h: panel.offsetHeight })); } catch (e) {}
     });
 
-    // Восстановление размера и позиции
     try {
       var sz = JSON.parse(localStorage.getItem(SIZE_KEY) || 'null');
       if (sz) { panel.style.width = sz.w + 'px'; panel.style.height = sz.h + 'px'; }
@@ -278,9 +280,7 @@
       el.textContent = text;
       if (speakable) {
         var sp = document.createElement('button');
-        sp.className = 'ai-speak';
-        sp.innerHTML = '🔊';
-        sp.title = 'Озвучить';
+        sp.className = 'ai-speak'; sp.innerHTML = '🔊'; sp.title = 'Озвучить';
         sp.addEventListener('click', function () { speak(text); });
         el.appendChild(sp);
       }
@@ -290,19 +290,20 @@
 
     function openPanel() {
       ui.panel.style.display = 'flex';
-      requestAnimationFrame(function () { ui.panel.classList.add('open'); });
-      input.focus();
+      ui.panel.classList.remove('min');
+      setTimeout(function () { input.focus(); }, 50);
     }
     function closePanel() {
-      ui.panel.classList.remove('open');
-      setTimeout(function () { ui.panel.style.display = 'none'; }, 220);
+      ui.panel.style.display = 'none';
     }
 
-    ui.btn.addEventListener('click', function () { openPanel(); });
+    ui.btn.addEventListener('click', function () {
+      if (ui.panel.style.display === 'flex') closePanel();
+      else openPanel();
+    });
     closeBtn.addEventListener('click', closePanel);
     minBtn.addEventListener('click', function () { ui.panel.classList.toggle('min'); });
 
-    // Голос
     var rec = createVoiceInput();
     if (!rec) micBtn.style.display = 'none';
     else {
@@ -371,7 +372,6 @@
         typing.hidden = true;
         if (result.choices && result.choices[0] && result.choices[0].message) {
           addMsg(result.choices[0].message.content, 'bot', true);
-          // лёгкий пульс иконки при новом ответе
           if (ui.btn.style.display !== 'none') {
             ui.btn.classList.remove('pulse'); void ui.btn.offsetWidth; ui.btn.classList.add('pulse');
           }
