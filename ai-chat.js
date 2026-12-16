@@ -1,7 +1,7 @@
 /* =====================================================
    ai-chat.js — ИИ-помощник сайта «1С Квест».
-   Groq API + голос (Web Speech API).
-   Роли: ученик / администратор.
+   Groq API + голос + перетаскиваемая SVG-иконка.
+   Иконка появляется только после входа.
    ===================================================== */
 (function () {
   'use strict';
@@ -9,6 +9,7 @@
   var GROQ_KEY = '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';
   var API_URL = 'https://api.groq.com/openai/v1/chat/completions';
   var MODEL = 'openai/gpt-oss-120b';
+  var POS_KEY = 'r1c_ai_btn_pos';
 
   function getUserData() {
     try {
@@ -25,6 +26,10 @@
     }
   }
 
+  function isLoggedIn() {
+    return !!getUserData().login;
+  }
+
   function getPageContext() {
     try {
       var h = (location.hash || '#/').replace(/^#\/?/, '');
@@ -39,7 +44,6 @@
     }
   }
 
-  // Голосовой ввод (Web Speech API)
   function createVoiceInput() {
     var Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!Recognition) return null;
@@ -50,7 +54,6 @@
     return rec;
   }
 
-  // Озвучка (SpeechSynthesis)
   function speak(text) {
     if (!window.speechSynthesis) return;
     window.speechSynthesis.cancel();
@@ -61,12 +64,38 @@
     window.speechSynthesis.speak(u);
   }
 
+  // Красивая SVG-иконка (робот-искра в жёлтом круге)
+  var BOT_SVG = '<svg viewBox="0 0 64 64" width="34" height="34" aria-hidden="true">' +
+    '<circle cx="32" cy="32" r="30" fill="#FFD800" stroke="#222" stroke-width="3"/>' +
+    '<rect x="18" y="22" width="28" height="20" rx="8" fill="#222"/>' +
+    '<circle cx="25" cy="31" r="3" fill="#FFD800"/>' +
+    '<circle cx="39" cy="31" r="3" fill="#FFD800"/>' +
+    '<path d="M27 38 Q32 42 37 38" stroke="#FFD800" stroke-width="2.5" fill="none" stroke-linecap="round"/>' +
+    '<path d="M32 12 L32 18 M26 15 L28 19 M38 15 L36 19" stroke="#222" stroke-width="2.5" stroke-linecap="round"/>' +
+    '</svg>';
+
   function createChatUI() {
     var btn = document.createElement('button');
     btn.id = 'ai-chat-btn';
-    btn.innerHTML = '🤖';
-    btn.title = 'ИИ-помощник';
-    btn.style.cssText = 'position:fixed;bottom:80px;right:20px;width:56px;height:56px;border-radius:50%;background:#FFD800;border:2px solid #222;font-size:26px;cursor:pointer;z-index:9999;box-shadow:0 4px 12px rgba(0,0,0,.3)';
+    btn.innerHTML = BOT_SVG;
+    btn.title = 'ИИ-помощник (перетащи, чтобы переместить)';
+    btn.style.cssText = [
+      'position:fixed',
+      'bottom:80px',
+      'right:20px',
+      'width:60px',
+      'height:60px',
+      'border-radius:50%',
+      'background:transparent',
+      'border:none',
+      'padding:0',
+      'cursor:grab',
+      'z-index:9999',
+      'touch-action:none',
+      'user-select:none',
+      'filter:drop-shadow(0 4px 10px rgba(0,0,0,.3))'
+    ].join(';');
+    btn.style.display = 'none'; // скрыта до входа
     document.body.appendChild(btn);
 
     var panel = document.createElement('div');
@@ -103,8 +132,87 @@
     return { btn: btn, panel: panel };
   }
 
+  // Перетаскивание кнопки
+  function makeDraggable(btn, panel) {
+    var dragging = false, moved = false;
+    var startX = 0, startY = 0, startLeft = 0, startTop = 0;
+
+    function applyPos(left, top) {
+      var maxL = window.innerWidth - 60;
+      var maxT = window.innerHeight - 60;
+      left = Math.max(0, Math.min(maxL, left));
+      top = Math.max(0, Math.min(maxT, top));
+      btn.style.left = left + 'px';
+      btn.style.top = top + 'px';
+      btn.style.right = 'auto';
+      btn.style.bottom = 'auto';
+    }
+
+    function savePos() {
+      try {
+        var r = btn.getBoundingClientRect();
+        localStorage.setItem(POS_KEY, JSON.stringify({ left: r.left, top: r.top }));
+      } catch (e) {}
+    }
+
+    function restorePos() {
+      try {
+        var saved = JSON.parse(localStorage.getItem(POS_KEY) || 'null');
+        if (saved && typeof saved.left === 'number' && typeof saved.top === 'number') {
+          applyPos(saved.left, saved.top);
+        }
+      } catch (e) {}
+    }
+
+    btn.addEventListener('pointerdown', function (e) {
+      dragging = true;
+      moved = false;
+      startX = e.clientX;
+      startY = e.clientY;
+      var r = btn.getBoundingClientRect();
+      startLeft = r.left;
+      startTop = r.top;
+      btn.setPointerCapture(e.pointerId);
+      btn.style.cursor = 'grabbing';
+    });
+
+    btn.addEventListener('pointermove', function (e) {
+      if (!dragging) return;
+      var dx = e.clientX - startX;
+      var dy = e.clientY - startY;
+      if (Math.abs(dx) > 4 || Math.abs(dy) > 4) moved = true;
+      applyPos(startLeft + dx, startTop + dy);
+    });
+
+    btn.addEventListener('pointerup', function (e) {
+      if (!dragging) return;
+      dragging = false;
+      btn.style.cursor = 'grab';
+      if (moved) savePos();
+    });
+
+    btn.addEventListener('pointercancel', function () {
+      dragging = false;
+      btn.style.cursor = 'grab';
+    });
+
+    // Клик открывает панель, но только если это не было перетаскивание
+    btn.addEventListener('click', function (e) {
+      if (moved) {
+        e.preventDefault();
+        e.stopPropagation();
+        moved = false;
+        return;
+      }
+    }, true);
+
+    restorePos();
+  }
+
   function initChat() {
     var ui = createChatUI();
+    makeDraggable(ui.btn, ui.panel);
+
     var msgs = ui.panel.querySelector('#ai-chat-msgs');
     var input = ui.panel.querySelector('#ai-chat-input');
     var sendBtn = ui.panel.querySelector('#ai-chat-send');
@@ -133,7 +241,10 @@
       if (show) input.focus();
     }
 
-    ui.btn.addEventListener('click', function () { togglePanel(true); });
+    ui.btn.addEventListener('click', function () {
+      if (!movedFlag) togglePanel(true);
+    });
+    var movedFlag = false;
     closeBtn.addEventListener('click', function () { togglePanel(false); });
 
     // Голосовой ввод
@@ -143,33 +254,18 @@
     } else {
       var recording = false;
       micBtn.addEventListener('click', function () {
-        if (recording) {
-          rec.stop();
-          return;
-        }
-        try {
-          rec.start();
-          recording = true;
-          micBtn.classList.add('rec');
-        } catch (e) {
-          addMsg('Не удалось запустить голосовой ввод: ' + e.message, 'err');
-        }
+        if (recording) { rec.stop(); return; }
+        try { rec.start(); recording = true; micBtn.classList.add('rec'); }
+        catch (e) { addMsg('Не удалось запустить голосовой ввод: ' + e.message, 'err'); }
       });
       rec.addEventListener('result', function (e) {
-        var transcript = e.results[0][0].transcript;
-        input.value = transcript;
+        input.value = e.results[0][0].transcript;
         input.focus();
       });
-      rec.addEventListener('end', function () {
-        recording = false;
-        micBtn.classList.remove('rec');
-      });
+      rec.addEventListener('end', function () { recording = false; micBtn.classList.remove('rec'); });
       rec.addEventListener('error', function (e) {
-        recording = false;
-        micBtn.classList.remove('rec');
-        if (e.error !== 'no-speech' && e.error !== 'aborted') {
-          addMsg('Ошибка голоса: ' + e.error, 'err');
-        }
+        recording = false; micBtn.classList.remove('rec');
+        if (e.error !== 'no-speech' && e.error !== 'aborted') addMsg('Ошибка голоса: ' + e.error, 'err');
       });
     }
 
@@ -263,6 +359,25 @@
     input.addEventListener('keydown', function (e) {
       if (e.key === 'Enter') { e.preventDefault(); send(); }
     });
+
+    // Показ/скрытие кнопки при входе/выходе
+    function updateVisibility() {
+      if (isLoggedIn()) {
+        ui.btn.style.display = 'block';
+      } else {
+        ui.btn.style.display = 'none';
+        togglePanel(false);
+      }
+    }
+    updateVisibility();
+
+    // Слушаем изменения localStorage (вход/выход в другой вкладке)
+    window.addEventListener('storage', function (e) {
+      if (e.key === 'r1c_db') updateVisibility();
+    });
+
+    // Периодическая проверка (на случай, если вход/выход в этой же вкладке)
+    setInterval(updateVisibility, 2000);
   }
 
   if (document.readyState === 'loading') {
