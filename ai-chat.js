@@ -1,26 +1,18 @@
 /* =====================================================
    ai-chat.js — ИИ-помощник для сайта «1С Квест».
+   Работает с новым API Worker: /api/login, /api/chat (JWT).
    ===================================================== */
 (function () {
   'use strict';
 
-  var WORKER_URL = 'https://1c-quest-ai-worker.michmail1976-e90.workers.dev/chat';
+  var API_BASE = 'https://1c-quest-ai-worker.michmail1976-e90.workers.dev';
+  var TOKEN_KEY = 'r1c_ai_token';
 
-  function getUserData() {
-    try {
-      var db = JSON.parse(localStorage.getItem('r1c_db') || '{}');
-      var session = db.session;
-      var user = (db.users || []).find(function (u) { return u.id === session; });
-      var cloud = JSON.parse(localStorage.getItem('r1c_cloud') || '{}');
-      return {
-        login: user ? user.login : '',
-        role: user ? user.role : 'student',
-        token: cloud.tok || '',
-        name: user ? user.name : ''
-      };
-    } catch (e) {
-      return { login: '', role: 'student', token: '', name: '' };
-    }
+  function getToken() {
+    try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; }
+  }
+  function setToken(t) {
+    try { if (t) localStorage.setItem(TOKEN_KEY, t); else localStorage.removeItem(TOKEN_KEY); } catch (e) {}
   }
 
   function createChatUI() {
@@ -81,15 +73,43 @@
     ui.btn.addEventListener('click', function () { togglePanel(true); });
     closeBtn.addEventListener('click', function () { togglePanel(false); });
 
+    // Вход в ИИ (логин/пароль от нового API)
+    async function askLogin() {
+      addMsg('Для работы помощника нужно войти в ИИ-аккаунт. Введи логин и пароль в появившемся окне.', 'err');
+      var login = prompt('Логин ИИ-аккаунта (например, admin):');
+      if (!login) return false;
+      var pass = prompt('Пароль:');
+      if (!pass) return false;
+      try {
+        var resp = await fetch(API_BASE + '/api/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ login: login.trim(), password: pass })
+        });
+        var data = await resp.json();
+        if (data.ok && data.token) {
+          setToken(data.token);
+          addMsg('Вход выполнен. Теперь можно задавать вопросы.', 'bot');
+          return true;
+        } else {
+          addMsg('Неверный логин или пароль.', 'err');
+          return false;
+        }
+      } catch (e) {
+        addMsg('Нет связи с сервером. Проверь интернет.', 'err');
+        return false;
+      }
+    }
+
     async function send() {
       if (busy) return;
       var text = input.value.trim();
       if (!text) return;
 
-      var data = getUserData();
-      if (!data.login) {
-        addMsg('Сначала войди в профиль, чтобы пользоваться помощником.', 'err');
-        return;
+      var token = getToken();
+      if (!token) {
+        var ok = await askLogin();
+        if (!ok) return;
       }
 
       addMsg(text, 'user');
@@ -98,28 +118,27 @@
       sendBtn.disabled = true;
 
       try {
-        var resp = await fetch(WORKER_URL, {
+        var resp = await fetch(API_BASE + '/api/chat', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            login: data.login,
-            token: data.token || '',
-            message: text,
-            role: data.role
-          })
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer ' + getToken()
+          },
+          body: JSON.stringify({ message: text })
         });
 
         var raw = await resp.text();
         var result;
-        try {
-          result = JSON.parse(raw);
-        } catch (e) {
+        try { result = JSON.parse(raw); } catch (e) {
           addMsg('Ошибка сервера: ' + raw.slice(0, 120), 'err');
           return;
         }
 
         if (result.ok) {
-          addMsg(result.reply, 'bot');
+          addMsg(result.answer || 'Нет ответа', 'bot');
+        } else if (result.error === 'unauthorized') {
+          setToken('');
+          addMsg('Сессия истекла. Войди заново.', 'err');
         } else {
           addMsg('Ошибка: ' + (result.error || 'неизвестно'), 'err');
         }
