@@ -1,7 +1,7 @@
 /* =====================================================
    ai-chat.js — ИИ-помощник сайта «1С Квест».
-   Groq API + мужской голос (Web Speech API) + круглая полупрозрачная иконка.
-   Окно: resize, перемещение, сворачивание, адаптация под стили.
+   Groq API + мужской голос + загрузка файлов (админ).
+   Поддержка: PDF (pdf.js), DOCX (mammoth.js), TXT.
    ===================================================== */
 (function () {
   'use strict';
@@ -22,6 +22,10 @@
     } catch (e) { return { login: '', name: '', role: 'student' }; }
   }
   function isLoggedIn() { return !!getUserData().login; }
+  function isAdmin() {
+    var u = getUserData();
+    return u.role === 'admin' || u.login === 'admin';
+  }
 
   function getPageContext() {
     try {
@@ -43,21 +47,15 @@
     return rec;
   }
 
-  // --- ГОЛОС: выбор мужского русского и выразительное озвучивание ---
+  // --- ГОЛОС ---
   var _voicesCache = null;
   function getVoices() {
     if (_voicesCache && _voicesCache.length) return _voicesCache;
-    try {
-      var v = window.speechSynthesis.getVoices();
-      if (v && v.length) _voicesCache = v;
-    } catch (e) {}
+    try { var v = window.speechSynthesis.getVoices(); if (v && v.length) _voicesCache = v; } catch (e) {}
     return _voicesCache || [];
   }
-
   function pickMaleRuVoice() {
-    var voices = getVoices().filter(function (v) {
-      return /ru[-_]RU|ru\b/i.test(v.lang || '');
-    });
+    var voices = getVoices().filter(function (v) { return /ru[-_]RU|ru\b/i.test(v.lang || ''); });
     if (!voices.length) return null;
     var maleHints = ['dmitr', 'yuri', 'yury', 'pavel', 'ivan', 'maxim', 'alexey', 'alex', 'male', 'муж', 'дмитр', 'юри', 'павел', 'иван', 'максим'];
     for (var i = 0; i < voices.length; i++) {
@@ -68,21 +66,17 @@
     if (local.length) return local[0];
     return voices[0];
   }
-
   function splitSentences(text) {
     var parts = String(text || '').match(/[^.!?\n]+[.!?…]?/g);
     if (!parts) return [text];
     return parts.map(function (s) { return s.trim(); }).filter(Boolean);
   }
-
   function speak(text) {
     if (!window.speechSynthesis) return;
     window.speechSynthesis.cancel();
-
     var voice = pickMaleRuVoice();
     var sentences = splitSentences(text);
     if (!sentences.length) return;
-
     var idx = 0;
     function next() {
       if (idx >= sentences.length) return;
@@ -92,8 +86,7 @@
       if (voice) u.voice = voice;
       var isMale = voice && /male|dmitr|yuri|yury|pavel|ivan|maxim|муж|дмитр|юри|павел|иван|максим/i.test(voice.name || '');
       u.pitch = isMale ? 0.95 : 0.78;
-      u.rate = 0.92;
-      u.volume = 1.0;
+      u.rate = 0.92; u.volume = 1.0;
       u.onend = function () { setTimeout(next, 160); };
       u.onerror = function () { setTimeout(next, 100); };
       window.speechSynthesis.speak(u);
@@ -111,6 +104,66 @@
       '<path d="M32 12 L32 20 M25 15 L28 20 M39 15 L36 20" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>' +
       '<circle cx="32" cy="10" r="3" fill="var(--ai-accent)"/>' +
       '</svg>';
+  }
+
+  // --- ЧТЕНИЕ ФАЙЛОВ ---
+  function readTxt(file) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onload = function (e) { resolve(e.target.result || ''); };
+      reader.onerror = function () { reject(new Error('Не удалось прочитать TXT')); };
+      reader.readAsText(file);
+    });
+  }
+
+  function readPdf(file) {
+    return new Promise(function (resolve, reject) {
+      if (!window.pdfjsLib) { reject(new Error('pdf.js не загружен')); return; }
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+        'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.2.2/pdf.worker.js';
+      var reader = new FileReader();
+      reader.onload = function (e) {
+        var typedArray = new Uint8Array(e.target.result);
+        window.pdfjsLib.getDocument({ data: typedArray }).promise.then(function (pdf) {
+          var pages = [];
+          var promises = [];
+          for (var i = 1; i <= pdf.numPages; i++) {
+            promises.push(pdf.getPage(i).then(function (page) {
+              return page.getTextContent().then(function (content) {
+                return content.items.map(function (item) { return item.str; }).join(' ');
+              });
+            }));
+          }
+          Promise.all(promises).then(function (texts) {
+            resolve(texts.join('\n\n'));
+          }).catch(reject);
+        }).catch(reject);
+      };
+      reader.onerror = function () { reject(new Error('Не удалось прочитать PDF')); };
+      reader.readAsArrayBuffer(file);
+    });
+  }
+
+  function readDocx(file) {
+    return new Promise(function (resolve, reject) {
+      if (!window.mammoth) { reject(new Error('mammoth.js не загружен')); return; }
+      var reader = new FileReader();
+      reader.onload = function (e) {
+        window.mammoth.extractRawText({ arrayBuffer: e.target.result })
+          .then(function (result) { resolve(result.value || ''); })
+          .catch(reject);
+      };
+      reader.onerror = function () { reject(new Error('Не удалось прочитать DOCX')); };
+      reader.readAsArrayBuffer(file);
+    });
+  }
+
+  function readFile(file) {
+    var name = (file.name || '').toLowerCase();
+    if (name.endsWith('.txt')) return readTxt(file);
+    if (name.endsWith('.pdf')) return readPdf(file);
+    if (name.endsWith('.docx')) return readDocx(file);
+    return Promise.reject(new Error('Поддерживаются только TXT, PDF, DOCX'));
   }
 
   function createChatUI() {
@@ -142,10 +195,12 @@
       '<div id="ai-chat-msgs"></div>' +
       '<div id="ai-chat-typing" hidden><span></span><span></span><span></span></div>' +
       '<div id="ai-chat-foot">' +
+        '<button id="ai-chat-file" title="Загрузить файл (только админ)" style="display:none">📎</button>' +
         '<button id="ai-chat-mic" title="Голосовой ввод">🎤</button>' +
         '<input id="ai-chat-input" type="text" placeholder="Задай вопрос по 1С..." />' +
         '<button id="ai-chat-send">➤</button>' +
       '</div>' +
+      '<input id="ai-chat-file-input" type="file" accept=".txt,.pdf,.docx" style="display:none" />' +
       '<div id="ai-chat-resize" title="Потяни, чтобы изменить размер"></div>';
 
     panel.style.cssText = [
@@ -203,7 +258,8 @@
       '#ai-chat-typing span:nth-child(2){animation-delay:.15s}#ai-chat-typing span:nth-child(3){animation-delay:.3s}' +
       '@keyframes aiTyping{0%,60%,100%{transform:translateY(0);opacity:.4}30%{transform:translateY(-5px);opacity:1}}' +
       '#ai-chat-foot{display:flex;border-top:1px solid var(--ai-foot-border);background:var(--ai-input-bg);align-items:center}' +
-      '#ai-chat-mic{border:none;background:transparent;font-size:18px;padding:0 12px;cursor:pointer;color:var(--ai-panel-fg)}' +
+      '#ai-chat-file{border:none;background:transparent;font-size:18px;padding:0 8px;cursor:pointer;color:var(--ai-panel-fg)}' +
+      '#ai-chat-mic{border:none;background:transparent;font-size:18px;padding:0 8px;cursor:pointer;color:var(--ai-panel-fg)}' +
       '#ai-chat-mic.rec{color:#e53935;animation:aiRec .8s infinite}' +
       '@keyframes aiRec{50%{opacity:.4}}' +
       '#ai-chat-input{flex:1;border:none;padding:13px 8px;font-size:14px;outline:none;font-family:inherit;background:transparent;color:var(--ai-panel-fg)}' +
@@ -318,6 +374,8 @@
     var closeBtn = ui.panel.querySelector('#ai-chat-close');
     var minBtn = ui.panel.querySelector('#ai-chat-min');
     var micBtn = ui.panel.querySelector('#ai-chat-mic');
+    var fileBtn = ui.panel.querySelector('#ai-chat-file');
+    var fileInput = ui.panel.querySelector('#ai-chat-file-input');
     var typing = ui.panel.querySelector('#ai-chat-typing');
     var busy = false;
 
@@ -366,6 +424,70 @@
       });
     }
 
+    // --- ЗАГРУЗКА ФАЙЛОВ (только админ) ---
+    if (isAdmin()) {
+      fileBtn.style.display = 'block';
+    }
+
+    fileBtn.addEventListener('click', function () {
+      if (!isAdmin()) { addMsg('Загрузка файлов доступна только администратору.', 'err'); return; }
+      fileInput.click();
+    });
+
+    fileInput.addEventListener('change', async function (e) {
+      var file = e.target.files[0];
+      if (!file) return;
+      fileInput.value = '';
+
+      if (!isAdmin()) { addMsg('Загрузка файлов доступна только администратору.', 'err'); return; }
+
+      addMsg('📎 Загружен файл: ' + file.name + ' (' + Math.round(file.size/1024) + ' КБ). Читаю...', 'user');
+
+      try {
+        var text = await readFile(file);
+        if (!text || !text.trim()) { addMsg('Не удалось извлечь текст из файла.', 'err'); return; }
+
+        var trimmed = text.trim().slice(0, 12000); // ограничение, чтобы не превысить лимит токенов
+        addMsg('📄 Текст извлечён (' + trimmed.length + ' символов). Отправляю ИИ для генерации теста...', 'user');
+
+        busy = true; sendBtn.disabled = true; typing.hidden = false;
+
+        var prompt = 'Проанализируй следующий учебный материал по 1С и составь на его основе тест: 5 вопросов с 4 вариантами ответов каждый, укажи правильный ответ и краткое объяснение. Материал:\n\n' + trimmed;
+
+        var resp = await fetch(API_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + GROQ_KEY },
+          body: JSON.stringify({
+            model: MODEL,
+            messages: [
+              { role: 'system', content: 'Ты ИИ-помощник сайта «1С Квест» в режиме АДМИНИСТРАТОРА. Ты создаёшь учебные материалы, тесты и задания по 1С. Отвечай на русском, структурированно.' },
+              { role: 'user', content: prompt }
+            ],
+            max_tokens: 1500
+          })
+        });
+
+        var raw = await resp.text();
+        var result;
+        try { result = JSON.parse(raw); } catch (e) {
+          typing.hidden = true;
+          addMsg('Ошибка сервера: ' + raw.slice(0, 200), 'err'); return;
+        }
+
+        typing.hidden = true;
+        if (result.choices && result.choices[0] && result.choices[0].message) {
+          addMsg(result.choices[0].message.content, 'bot', true);
+        } else {
+          addMsg('Не удалось получить ответ. ' + raw.slice(0, 200), 'err');
+        }
+      } catch (err) {
+        typing.hidden = true;
+        addMsg('Ошибка чтения файла: ' + (err.message || err), 'err');
+      } finally {
+        busy = false; sendBtn.disabled = false;
+      }
+    });
+
     async function send() {
       if (busy) return;
       var text = input.value.trim();
@@ -383,8 +505,8 @@
       typing.hidden = false;
 
       var ctx = getPageContext();
-      var isAdmin = user.role === 'admin' || user.login === 'admin';
-      var systemPrompt = isAdmin
+      var admin = isAdmin();
+      var systemPrompt = admin
         ? 'Ты ИИ-помощник сайта «1С Квест» в режиме АДМИНИСТРАТОРА. Ты можешь давать правильные ответы на тесты, объяснять решения, помогать проходить игры, анализировать учебные материалы, составлять и редактировать тесты, задания и тексты уроков. Отвечай подробно, по делу, на русском языке.'
         : 'Ты учебный ИИ-помощник сайта «1С Квест» для УЧЕНИКА. ГЛАВНЫЕ ПРАВИЛА: 1) Ты НЕ решаешь за ученика тесты, контрольные вопросы и игры. Никогда не даёшь готовые ответы на вопросы тестов, не называешь правильные варианты, не проходишь игру вместо ученика. 2) Ты НЕ пишешь готовый код или готовое решение задания, если это практическая работа — вместо этого объясняешь тему и даёшь подсказку. 3) Ты объясняешь понятия, термины, принципы работы 1С, приводишь простые примеры, задаёшь наводящие вопросы. 4) Если ученик просит решить тест или игру — вежливо откажи и предложи объяснить соответствующую тему. 5) Отвечай кратко, понятно, на русском языке.';
 
@@ -439,6 +561,8 @@
     function updateVisibility() {
       if (isLoggedIn()) ui.btn.style.display = 'flex';
       else { ui.btn.style.display = 'none'; closePanel(); }
+      if (isAdmin()) fileBtn.style.display = 'block';
+      else fileBtn.style.display = 'none';
     }
     updateVisibility();
     window.addEventListener('storage', function (e) { if (e.key === 'r1c_db') updateVisibility(); });
