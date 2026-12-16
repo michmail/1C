@@ -1,6 +1,6 @@
 /* =====================================================
    ai-chat.js — ИИ-помощник сайта «1С Квест».
-   Groq API + голос + перетаскиваемая круглая полупрозрачная иконка.
+   Groq API + мужской голос (Web Speech API) + круглая полупрозрачная иконка.
    Окно: resize, перемещение, сворачивание, адаптация под стили.
    ===================================================== */
 (function () {
@@ -43,12 +43,62 @@
     return rec;
   }
 
+  // --- ГОЛОС: выбор мужского русского и выразительное озвучивание ---
+  var _voicesCache = null;
+  function getVoices() {
+    if (_voicesCache && _voicesCache.length) return _voicesCache;
+    try {
+      var v = window.speechSynthesis.getVoices();
+      if (v && v.length) _voicesCache = v;
+    } catch (e) {}
+    return _voicesCache || [];
+  }
+
+  function pickMaleRuVoice() {
+    var voices = getVoices().filter(function (v) {
+      return /ru[-_]RU|ru\b/i.test(v.lang || '');
+    });
+    if (!voices.length) return null;
+    var maleHints = ['dmitr', 'yuri', 'yury', 'pavel', 'ivan', 'maxim', 'alexey', 'alex', 'male', 'муж', 'дмитр', 'юри', 'павел', 'иван', 'максим'];
+    for (var i = 0; i < voices.length; i++) {
+      var n = (voices[i].name || '').toLowerCase();
+      if (maleHints.some(function (h) { return n.indexOf(h) >= 0; })) return voices[i];
+    }
+    var local = voices.filter(function (v) { return v.localService; });
+    if (local.length) return local[0];
+    return voices[0];
+  }
+
+  function splitSentences(text) {
+    var parts = String(text || '').match(/[^.!?\n]+[.!?…]?/g);
+    if (!parts) return [text];
+    return parts.map(function (s) { return s.trim(); }).filter(Boolean);
+  }
+
   function speak(text) {
     if (!window.speechSynthesis) return;
     window.speechSynthesis.cancel();
-    var u = new SpeechSynthesisUtterance(text);
-    u.lang = 'ru-RU'; u.rate = 1.0; u.pitch = 1.0;
-    window.speechSynthesis.speak(u);
+
+    var voice = pickMaleRuVoice();
+    var sentences = splitSentences(text);
+    if (!sentences.length) return;
+
+    var idx = 0;
+    function next() {
+      if (idx >= sentences.length) return;
+      var s = sentences[idx++];
+      var u = new SpeechSynthesisUtterance(s);
+      u.lang = 'ru-RU';
+      if (voice) u.voice = voice;
+      var isMale = voice && /male|dmitr|yuri|yury|pavel|ivan|maxim|муж|дмитр|юри|павел|иван|максим/i.test(voice.name || '');
+      u.pitch = isMale ? 0.95 : 0.78;
+      u.rate = 0.92;
+      u.volume = 1.0;
+      u.onend = function () { setTimeout(next, 160); };
+      u.onerror = function () { setTimeout(next, 100); };
+      window.speechSynthesis.speak(u);
+    }
+    next();
   }
 
   function botSvg(size) {
@@ -64,7 +114,6 @@
   }
 
   function createChatUI() {
-    // --- Круглая полупрозрачная иконка ---
     var btn = document.createElement('button');
     btn.id = 'ai-chat-btn';
     btn.title = 'ИИ-помощник (перетащи, чтобы переместить)';
@@ -80,7 +129,6 @@
     ].join(';');
     document.body.appendChild(btn);
 
-    // --- Панель чата ---
     var panel = document.createElement('div');
     panel.id = 'ai-chat-panel';
     panel.innerHTML =
@@ -100,7 +148,6 @@
       '</div>' +
       '<div id="ai-chat-resize" title="Потяни, чтобы изменить размер"></div>';
 
-    // Изначально панель скрыта полностью (display:none) и без анимаций
     panel.style.cssText = [
       'position:fixed', 'bottom:170px', 'right:20px',
       'width:340px', 'max-width:calc(100vw - 24px)', 'height:460px',
@@ -293,9 +340,7 @@
       ui.panel.classList.remove('min');
       setTimeout(function () { input.focus(); }, 50);
     }
-    function closePanel() {
-      ui.panel.style.display = 'none';
-    }
+    function closePanel() { ui.panel.style.display = 'none'; }
 
     ui.btn.addEventListener('click', function () {
       if (ui.panel.style.display === 'flex') closePanel();
