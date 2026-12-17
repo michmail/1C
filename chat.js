@@ -5,8 +5,8 @@
 (function () {
   'use strict';
 
-  var CLOUD_URL = window.R1C_CFG && window.R1C_CFG.url;
-  var CLOUD_KEY = window.R1C_CFG && window.R1C_CFG.key;
+  var CLOUD_URL = 'https://script.google.com/macros/s/AKfycbzxcmuXBhyqgCd1-sF44NmlALmGSgpcvq15RI25skt2tC_6g64kkH8amLXCdV4CFmSz4w/exec';
+  var CLOUD_KEY ='';
   if (!CLOUD_URL) return;
 
   var _timer = null;
