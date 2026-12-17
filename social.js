@@ -46,7 +46,7 @@
       a.href = '#/chat';
       a.dataset.r = 'chat';
       if (cls) a.className = cls;
-      a.innerHTML = '<span class="ti"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + CHAT_ICON + '</svg><b class="bd" hidden></b></span><span class="tl">Чат</span>';
+      a.innerHTML = '<span class="ti"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + CHAT_ICON + '</svg><b class="bd" hidden></b></span><span class="tl">Social JS</span>';
       container.appendChild(a);
       container.style.setProperty('--n', container.querySelectorAll('a[data-r]').length);
     }
@@ -87,7 +87,7 @@
           '<div id="social-side-friends" style="margin-top:6px;display:flex;flex-direction:column;gap:6px"></div>' +
         '</aside>' +
         '<div class="chat-main" style="flex:1;min-width:260px">' +
-          '<h1 class="h-lg" style="margin:0 0 12px">Общий чат</h1>' +
+          '<h1 class="h-lg" style="margin:0 0 12px">Social JS</h1><p class="mut sm" style="margin:-6px 0 12px">Общий чат сообщества 1С Квест</p>' +
           '<div class="card" style="padding:0;overflow:hidden;display:flex;flex-direction:column;height:calc(100vh - 260px);min-height:360px;max-height:640px">' +
             '<div id="social-msgs" style="flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px;background:var(--card2)"></div>' +
             '<div style="display:flex;border-top:1px solid var(--line);background:var(--card)">' +
@@ -187,10 +187,10 @@
 
     view.innerHTML =
       '<a class="back" href="#/chat">← К чату</a>' +
-      '<h1 class="h-lg">Друзья</h1>' +
-      '<p class="mut" style="margin:8px 0 18px">Ниже — все зарегистрированные пользователи. Начни вводить логин/имя, чтобы отфильтровать.</p>' +
+      '<h1 class="h-lg">Social JS · Пользователи</h1>' +
+      '<p class="mut" style="margin:8px 0 18px">Все участники сайта в одном списке. Ищи по имени, нику, логину или ID. Зелёная точка — онлайн, красная — офлайн.</p>' +
       '<div class="card" style="margin-bottom:14px">' +
-        '<input id="social-search" class="inp" placeholder="Фильтр: логин или имя" />' +
+        '<input id="social-search" class="inp" placeholder="Поиск: имя, ник, логин или ID пользователя" />' +
       '</div>' +
       '<div id="social-friends-list"></div>';
 
@@ -204,7 +204,13 @@
     callApi(SOCIAL_URL, 'friends_list', { myLogin:u.login }).then(function (fr) {
       if (!fr.ok) fr = { friends:[], incoming:[], outgoing:[] };
       callApi(ACCOUNTS_URL, 'users_all', { requesterRole:u.role }).then(function (ur) {
-        var allUsers = ur.ok ? (ur.users || []) : [];
+        var allUsers = (ur.ok ? (ur.users || []) : []).filter(function (x) {
+          return x && x.login;
+        });
+        // Текущий аккаунт тоже показываем в каталоге, даже если API списка его не вернул.
+        if (!allUsers.some(function (x) { return String(x.login).toLowerCase() === String(u.login).toLowerCase(); })) {
+          allUsers.push({ id:u.id, login:u.login, name:u.name || u.login });
+        }
         var logins = allUsers.map(function (x) { return x.login; });
         if (!logins.length) {
           renderFriends(u, fr, allUsers, query, {});
@@ -212,7 +218,9 @@
         }
         callApi(SOCIAL_URL, 'presence_list', { logins:logins }).then(function (pr) {
           var onlineSet = {};
-          (pr.ok ? pr.online : []).forEach(function (o) { onlineSet[o.login.toLowerCase()] = true; });
+          (pr.ok ? (pr.online || []) : []).forEach(function (o) {
+            if (o && o.login) onlineSet[String(o.login).toLowerCase()] = true;
+          });
           renderFriends(u, fr, allUsers, query, onlineSet);
         });
       });
@@ -222,87 +230,69 @@
   function renderFriends(u, data, allUsers, query, onlineSet) {
     var container = document.getElementById('social-friends-list');
     if (!container) return;
-    var myLogin = u.login.toLowerCase();
-    var q = (query || '').toLowerCase();
+    var myLogin = String(u.login || '').toLowerCase();
+    var q = String(query || '').trim().toLowerCase();
 
     var friendSet = {}, pendingOutSet = {}, pendingInSet = {};
-    (data.friends || []).forEach(function (f) { friendSet[f.login.toLowerCase()] = true; });
-    (data.outgoing || []).forEach(function (f) { pendingOutSet[f.to.toLowerCase()] = true; });
-    (data.incoming || []).forEach(function (f) { pendingInSet[f.from.toLowerCase()] = true; });
+    (data.friends || []).forEach(function (f) { if (f && f.login) friendSet[String(f.login).toLowerCase()] = true; });
+    (data.outgoing || []).forEach(function (f) { if (f && f.to) pendingOutSet[String(f.to).toLowerCase()] = true; });
+    (data.incoming || []).forEach(function (f) { if (f && f.from) pendingInSet[String(f.from).toLowerCase()] = true; });
 
     var html = '';
-
-    // Входящие/исходящие/друзья — сверху (всегда, независимо от фильтра)
     if (data.incoming && data.incoming.length) {
       html += '<h2 class="sec-t">Входящие заявки (' + data.incoming.length + ')</h2>';
       data.incoming.forEach(function (r) {
         html += '<div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">' +
           '<a href="#/user/' + encodeURIComponent(r.from) + '" style="color:inherit;text-decoration:none"><b>' + escapeHtml(r.from) + '</b></a>' +
-          '<div style="display:flex;gap:6px">' +
-            '<button class="btn sm pri" data-accept="' + r.id + '">Принять</button>' +
-            '<button class="btn sm ghost" data-reject="' + r.id + '">Отклонить</button>' +
-          '</div>' +
-        '</div>';
-      });
-    }
-    if (data.outgoing && data.outgoing.length) {
-      html += '<h2 class="sec-t">Исходящие (' + data.outgoing.length + ')</h2>';
-      data.outgoing.forEach(function (r) {
-        html += '<div class="card" style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">' +
-          '<a href="#/user/' + encodeURIComponent(r.to) + '" style="color:inherit;text-decoration:none"><b>' + escapeHtml(r.to) + '</b></a>' +
-          '<span class="mut sm">ожидает</span>' +
-        '</div>';
-      });
-    }
-    if (data.friends && data.friends.length) {
-      html += '<h2 class="sec-t">Мои друзья (' + data.friends.length + ')</h2>';
-      data.friends.forEach(function (f) {
-        var login = f.login.toLowerCase();
-        var isOn = !!onlineSet[login];
-        html += '<div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">' +
-          '<a href="#/user/' + encodeURIComponent(login) + '" style="color:inherit;text-decoration:none"><b>' + escapeHtml(f.login) + '</b></a>' +
-          '<div style="display:flex;gap:6px;align-items:center">' +
-            '<span class="mut sm" style="color:' + (isOn ? '#2e7d32' : '#999') + '">' + (isOn ? '● онлайн' : '○ офлайн') + '</span>' +
-            '<button class="btn sm ghost" data-remove="' + escapeHtml(f.login) + '">Удалить</button>' +
-          '</div>' +
+          '<div style="display:flex;gap:6px"><button class="btn sm pri" data-accept="' + escapeHtml(r.id) + '">Принять</button><button class="btn sm ghost" data-reject="' + escapeHtml(r.id) + '">Отклонить</button></div>' +
         '</div>';
       });
     }
 
-    // Список всех пользователей (с фильтром)
-    var others = (allUsers || []).filter(function (x) { return x.login.toLowerCase() !== myLogin; });
-    if (q) others = others.filter(function (x) {
-      return (x.login || '').toLowerCase().indexOf(q) >= 0 || (x.name || '').toLowerCase().indexOf(q) >= 0;
+    var users = (allUsers || []).filter(function (x) { return x && x.login; });
+    users.sort(function (a, b) {
+      var aOn = !!onlineSet[String(a.login).toLowerCase()];
+      var bOn = !!onlineSet[String(b.login).toLowerCase()];
+      if (aOn !== bOn) return aOn ? -1 : 1;
+      return String(a.name || a.login).localeCompare(String(b.name || b.login), 'ru');
+    });
+    var filtered = users.filter(function (x) {
+      var login = String(x.login || '');
+      var name = String(x.name || '');
+      var id = String(x.id || x.userId || x.uid || '');
+      return !q || [name, login, id].some(function (v) { return v.toLowerCase().indexOf(q) !== -1; });
     });
 
-    if (others.length) {
-      html += '<h2 class="sec-t">' + (q ? 'Найдено' : 'Все пользователи') + ' (' + others.length + ')</h2>';
-      others.forEach(function (x) {
-        var login = x.login.toLowerCase();
-        var isOn = !!onlineSet[login];
-        var btn;
-        if (friendSet[login]) btn = '<span class="mut sm">уже в друзьях</span>';
-        else if (pendingOutSet[login]) btn = '<span class="mut sm">заявка отправлена</span>';
-        else if (pendingInSet[login]) btn = '<span class="mut sm">хочет добавить вас</span>';
-        else btn = '<button class="btn sm pri" data-add="' + escapeHtml(x.login) + '">В друзья</button>';
-        html += '<div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">' +
-          '<div><a href="#/user/' + encodeURIComponent(login) + '" style="color:inherit;text-decoration:none"><b>' + escapeHtml(x.name || x.login) + '</b></a> ' +
-            '<span class="mut sm">@' + escapeHtml(x.login) + '</span> ' +
-            '<span class="mut sm" style="color:' + (isOn ? '#2e7d32' : '#999') + '">' + (isOn ? '● онлайн' : '○ офлайн') + '</span></div>' +
-          '<div style="display:flex;gap:6px">' +
-            '<a class="btn sm ghost" href="#/user/' + encodeURIComponent(login) + '" style="text-decoration:none">Профиль</a>' +
-            btn +
-          '</div>' +
-        '</div>';
+    html += '<h2 class="sec-t">Все пользователи (' + filtered.length + ')</h2>';
+    if (filtered.length) {
+      filtered.forEach(function (x) {
+        var login = String(x.login);
+        var key = login.toLowerCase();
+        var isMe = key === myLogin;
+        var isOn = !!onlineSet[key];
+        var id = x.id || x.userId || x.uid || '';
+        var action = '';
+        if (isMe) action = '<span class="mut sm">Это вы</span>';
+        else if (friendSet[key]) action = '<span class="mut sm">В друзьях</span><button class="btn sm ghost" data-remove="' + escapeHtml(login) + '">Удалить</button>';
+        else if (pendingOutSet[key]) action = '<span class="mut sm">Заявка отправлена</span>';
+        else if (pendingInSet[key]) action = '<span class="mut sm">Есть заявка</span>';
+        else action = '<button class="btn sm pri" data-add="' + escapeHtml(login) + '">В друзья</button>';
+
+        html += '<div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px">' +
+          '<div style="display:flex;align-items:center;gap:10px;min-width:0">' +
+            '<span aria-label="' + (isOn ? 'В сети' : 'Не в сети') + '" title="' + (isOn ? 'Онлайн' : 'Офлайн') + '" style="display:inline-block;flex:0 0 10px;width:10px;height:10px;border-radius:50%;background:' + (isOn ? '#16a34a' : '#dc2626') + '"></span>' +
+            '<div style="min-width:0"><a href="#/user/' + encodeURIComponent(login) + '" style="color:inherit;text-decoration:none"><b>' + escapeHtml(x.name || login) + '</b></a>' +
+            '<div class="mut sm">@' + escapeHtml(login) + (id ? ' · ID: ' + escapeHtml(id) : '') + '</div>' +
+            '<div class="mut sm" style="color:' + (isOn ? '#16a34a' : '#dc2626') + '">' + (isOn ? 'Онлайн' : 'Офлайн') + '</div></div>' +
+          '</div><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
+            '<a class="btn sm ghost" href="#/user/' + encodeURIComponent(login) + '" style="text-decoration:none">Профиль</a>' + action +
+          '</div></div>';
       });
-    } else if (q) {
-      html += '<div class="empty-note">По фильтру «' + escapeHtml(query) + '» никого не найдено.</div>';
-    } else if (!html) {
-      html += '<div class="empty-note">Пока никого нет. Пригласи друзей зайти на сайт!</div>';
+    } else {
+      html += '<div class="empty-note">' + (q ? 'По запросу «' + escapeHtml(query) + '» пользователей не найдено.' : 'Пользователей пока нет.') + '</div>';
     }
 
     container.innerHTML = html;
-
     container.querySelectorAll('[data-accept]').forEach(function (b) {
       b.addEventListener('click', function () {
         callApi(SOCIAL_URL, 'friends_respond', { id:b.dataset.accept, action:'accept', myLogin:u.login }).then(function () { loadFriends(u, query); });
