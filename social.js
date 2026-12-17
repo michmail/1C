@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
- var ACCOUNTS_URL = 'https://script.google.com/macros/s/AKfycbx0KM-sEjrMmjktxEwTxmKFe1mUsI4EFeWYBDtKQdMhzU02LJAE7aQ_Bsp4azJFpfyv/exec';
+ var ACCOUNTS_URL = 'https://script.google.com/macros/s/AKfycbyVXfDG6jlw84DxNbR4OLWG3x_P5ySxxFTC6_xGGbNHPoRPjOAulnH5OBlNbWE_JLCV/exec';
   var SOCIAL_URL = 'https://script.google.com/macros/s/AKfycbzxWkPLilxPiNvQgYKEelC47O7qVR0403cslxifnsQ2gOwz_OArf7Hp5IKQBtak6_xFMA/exec';
   var PING_INTERVAL = 30000;
   var CHAT_REFRESH = 8000;
