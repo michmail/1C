@@ -1,13 +1,11 @@
 /* =====================================================
    chat.js — Общий чат для сайта «1С Квест».
-   Работает через Google Apps Script (таблица).
+   Работает через отдельную Google Таблицу (Apps Script).
    ===================================================== */
 (function () {
   'use strict';
 
-  var CLOUD_URL = 'https://script.google.com/macros/s/AKfycbzxcmuXBhyqgCd1-sF44NmlALmGSgpcvq15RI25skt2tC_6g64kkH8amLXCdV4CFmSz4w/exec';
-  var CLOUD_KEY ='';
-  if (!CLOUD_URL) return;
+  var CHAT_URL = 'https://script.google.com/macros/s/AKfycbz_dvR9sAeVPZgbdV2ICayfuIyTnXpfw0j_BGYwjr5Z9QfP9q0tScZX_aM2qyy9KUjWcQ/exec';
 
   var _timer = null;
   var _messages = [];
@@ -21,8 +19,8 @@
   }
 
   function callApi(action, data) {
-    var body = Object.assign({ key: CLOUD_KEY, a: action, vid: '' }, data);
-    return fetch(CLOUD_URL, {
+    var body = Object.assign({ a: action }, data);
+    return fetch(CHAT_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
       body: JSON.stringify(body)
@@ -83,8 +81,10 @@
       var own = m.login === myLogin;
       var cls = own ? 'own' : 'other';
       var del = (isAdm || own) ? '<button class="del" data-del="' + m.id + '" title="Удалить">🗑</button>' : '';
+      var meta = own ? 'Вы' : (m.name || m.login);
+      if (m.role === 'admin') meta += ' · админ';
       return '<div class="r1c-chat-msg ' + cls + '">' +
-        '<div class="meta">' + (own ? 'Вы' : (m.name || m.login)) + '</div>' +
+        '<div class="meta">' + meta + '</div>' +
         m.message +
         del +
       '</div>';
@@ -153,7 +153,6 @@
       if (del) deleteMessage(del.dataset.del);
     });
 
-    // Показ кнопки только после входа
     function updateVisibility() {
       var u = getUser();
       ui.btn.style.display = u ? 'block' : 'none';
@@ -163,7 +162,6 @@
     window.addEventListener('storage', function (e) { if (e.key === 'r1c_db') updateVisibility(); });
     setInterval(updateVisibility, 2000);
 
-    // Автообновление раз в 8 секунд, пока панель открыта
     setInterval(function () {
       if (ui.panel.style.display === 'flex') loadMessages();
     }, 8000);
