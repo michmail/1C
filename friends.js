@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  var CHAT_URL = 'ВСТАВЬ_СЮДА_URL_ЧАТА';
+  var CHAT_URL = 'https://script.google.com/macros/s/AKfycbw7I3uei6tMQTtayZeOGGxoTb4xXdkrFgqlNX67v0siBS2ke1rFcjszk7gnx5mjbZ8rLQ/exec';
   var PING_INTERVAL = 30000;
   var _pingTimer = null;
 
