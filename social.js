@@ -4,7 +4,7 @@
    ===================================================== */
 (function () {
   'use strict';
-ht
+
   var ACCOUNTS_URL = 'https://script.google.com/macros/s/AKfycbx0KM-sEjrMmjktxEwTxmKFe1mUsI4EFeWYBDtKQdMhzU02LJAE7aQ_Bsp4azJFpfyv/exec';
   var SOCIAL_URL = 'https://script.google.com/macros/s/AKfycbzxWkPLilxPiNvQgYKEelC47O7qVR0403cslxifnsQ2gOwz_OArf7Hp5IKQBtak6_xFMA/exec';
   var PING_INTERVAL = 30000;
