@@ -6,7 +6,7 @@
 (function () {
   'use strict';
 
-  var SOCIAL_URL = 'https://script.google.com/macros/s/AKfycbw7I3uei6tMQTtayZeOGGxoTb4xXdkrFgqlNX67v0siBS2ke1rFcjszk7gnx5mjbZ8rLQ/exec';
+  var SOCIAL_URL = 'https://script.google.com/macros/s/AKfycbzxWkPLilxPiNvQgYKEelC47O7qVR0403cslxifnsQ2gOwz_OArf7Hp5IKQBtak6_xFMA/exec';
   var PING_INTERVAL = 30000;
   var CHAT_REFRESH = 8000;
   var _pingTimer = null;
