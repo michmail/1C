@@ -1,12 +1,11 @@
 /* =====================================================
-   social.js — Чат + Друзья + Онлайн + Профиль пользователя.
-   Работает со второй Google-таблицей (Apps Script).
-   Заменяет chat.js и friends.js.
+   social.js — Чат + Друзья + Онлайн + Профиль.
+   Один файл. Работает со второй Google-таблицей.
    ===================================================== */
 (function () {
   'use strict';
 
-  var SOCIAL_URL = 'https://script.google.com/macros/s/AKfycbzxWkPLilxPiNvQgYKEelC47O7qVR0403cslxifnsQ2gOwz_OArf7Hp5IKQBtak6_xFMA/exec';
+  var SOCIAL_URL = 'ВСТАВЬ_СЮДА_URL_ВТОРОЙ_ТАБЛИЦЫ';
   var PING_INTERVAL = 30000;
   var CHAT_REFRESH = 8000;
   var _pingTimer = null;
@@ -37,33 +36,25 @@
     });
   }
 
-  /* ---------- добавление пунктов меню ---------- */
-  var ICONS = {
-    chat: '<path d="M4 5h16v11H8l-4 4z"/>',
-    friends: '<circle cx="9" cy="8" r="3.5"/><path d="M2 20c0-3.5 3-5.5 7-5.5s7 2 7 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M14 20c0-2.8 2-4.5 4.5-4.5 1 0 1.8.1 2.5.4"/>'
-  };
+  /* ---------- пункт «Чат» в меню ---------- */
+  var CHAT_ICON = '<path d="M4 5h16v11H8l-4 4z"/>';
 
-  function addMenuItems(container, cls) {
-    if (!container) return false;
-    var changed = false;
-    ['chat', 'friends'].forEach(function (key) {
-      if (!container.querySelector('[data-r="' + key + '"]')) {
-        var a = document.createElement('a');
-        a.href = '#/' + key;
-        a.dataset.r = key;
-        if (cls) a.className = cls;
-        a.innerHTML = '<span class="ti"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + ICONS[key] + '</svg><b class="bd" hidden></b></span><span class="tl">' + (key === 'chat' ? 'Чат' : 'Друзья') + '</span>';
-        container.appendChild(a);
-        changed = true;
-      }
-    });
-    if (changed) container.style.setProperty('--n', container.querySelectorAll('a[data-r]').length);
-    return changed;
+  function addChatMenuItem(container, cls) {
+    if (!container) return;
+    if (!container.querySelector('[data-r="chat"]')) {
+      var a = document.createElement('a');
+      a.href = '#/chat';
+      a.dataset.r = 'chat';
+      if (cls) a.className = cls;
+      a.innerHTML = '<span class="ti"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + CHAT_ICON + '</svg><b class="bd" hidden></b></span><span class="tl">Чат</span>';
+      container.appendChild(a);
+      container.style.setProperty('--n', container.querySelectorAll('a[data-r]').length);
+    }
   }
 
   function injectMenu() {
-    addMenuItems(document.getElementById('tabbar'), '');
-    addMenuItems(document.getElementById('navlist'), 'nav-i');
+    addChatMenuItem(document.getElementById('tabbar'), '');
+    addChatMenuItem(document.getElementById('navlist'), 'nav-i');
   }
 
   var _menuObs = null;
@@ -77,7 +68,7 @@
     });
   }
 
-  /* ---------- ЧАТ ---------- */
+  /* ---------- страница чата с боковой панелью ---------- */
   function renderChatPage() {
     var view = document.getElementById('view');
     if (!view) return;
@@ -86,14 +77,23 @@
       view.innerHTML = '<div class="empty-note">Войди в профиль, чтобы открыть общий чат.<br><br><a class="btn pri" href="#/auth">Войти</a></div>';
       return;
     }
+
     view.innerHTML =
-      '<h1 class="h-lg">Общий чат</h1>' +
-      '<p class="mut" style="margin:8px 0 18px">Сообщения видны всем пользователям. Чат очищается каждый день в 00:00.</p>' +
-      '<div class="card" style="padding:0;overflow:hidden;display:flex;flex-direction:column;height:calc(100vh - 260px);min-height:360px;max-height:640px">' +
-        '<div id="social-msgs" style="flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px;background:var(--card2)"></div>' +
-        '<div style="display:flex;border-top:1px solid var(--line);background:var(--card)">' +
-          '<input id="social-input" type="text" placeholder="Написать сообщение..." style="flex:1;border:none;padding:14px;font-size:14px;outline:none;font-family:inherit;background:transparent;color:var(--ink)" />' +
-          '<button id="social-send" style="border:none;background:var(--acc);color:var(--acc-ink);font-size:18px;padding:0 20px;cursor:pointer">➤</button>' +
+      '<div class="chat-wrap" style="display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap">' +
+        '<aside class="chat-side" style="flex:0 0 180px;display:flex;flex-direction:column;gap:8px">' +
+          '<a href="#/friends" class="btn pri block" style="text-decoration:none;text-align:center">👥 Друзья</a>' +
+          '<a href="#/me" class="btn ghost block" style="text-decoration:none;text-align:center">👤 Профиль</a>' +
+          '<div class="card" style="padding:10px 12px;font-size:12px" class="mut">Чат очищается каждый день в 00:00.</div>' +
+        '</aside>' +
+        '<div class="chat-main" style="flex:1;min-width:260px">' +
+          '<h1 class="h-lg" style="margin:0 0 12px">Общий чат</h1>' +
+          '<div class="card" style="padding:0;overflow:hidden;display:flex;flex-direction:column;height:calc(100vh - 260px);min-height:360px;max-height:640px">' +
+            '<div id="social-msgs" style="flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px;background:var(--card2)"></div>' +
+            '<div style="display:flex;border-top:1px solid var(--line);background:var(--card)">' +
+              '<input id="social-input" type="text" placeholder="Написать сообщение..." style="flex:1;border:none;padding:14px;font-size:14px;outline:none;font-family:inherit;background:transparent;color:var(--ink)" />' +
+              '<button id="social-send" style="border:none;background:var(--acc);color:var(--acc-ink);font-size:18px;padding:0 20px;cursor:pointer">➤</button>' +
+            '</div>' +
+          '</div>' +
         '</div>' +
       '</div>';
 
@@ -150,7 +150,7 @@
     });
   }
 
-  /* ---------- ДРУЗЬЯ ---------- */
+  /* ---------- страница «Друзья» ---------- */
   function renderFriendsPage() {
     var view = document.getElementById('view');
     if (!view) return;
@@ -159,18 +159,23 @@
       view.innerHTML = '<div class="empty-note">Войди в профиль, чтобы открыть друзей.<br><br><a class="btn pri" href="#/auth">Войти</a></div>';
       return;
     }
+
     view.innerHTML =
+      '<a class="back" href="#/chat">← К чату</a>' +
       '<h1 class="h-lg">Друзья</h1>' +
-      '<p class="mut" style="margin:8px 0 18px">Найди пользователя по логину или имени, добавь в друзья и смотри, кто онлайн.</p>' +
-      '<div class="card" style="margin-bottom:14px">' +
-        '<input id="social-search" class="inp" placeholder="Поиск: логин или имя" />' +
+      '<p class="mut" style="margin:8px 0 18px">Ищи по логину или ID (логину) и добавляй в друзья. Видно, кто онлайн.</p>' +
+      '<div class="card" style="margin-bottom:14px;display:flex;gap:8px;flex-wrap:wrap">' +
+        '<input id="social-search" class="inp" placeholder="Введите логин или ID" style="flex:1;min-width:180px" />' +
+        '<button id="social-search-btn" class="btn pri">Найти</button>' +
       '</div>' +
       '<div id="social-friends-list"></div>';
 
     var searchInput = document.getElementById('social-search');
-    searchInput.addEventListener('input', function () {
-      loadFriends(u, searchInput.value.trim());
-    });
+    var searchBtn = document.getElementById('social-search-btn');
+    function doSearch() { loadFriends(u, searchInput.value.trim()); }
+    searchBtn.addEventListener('click', doSearch);
+    searchInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); doSearch(); } });
+
     loadFriends(u, '');
   }
 
@@ -242,26 +247,28 @@
     if (q) others = others.filter(function (x) { return (x.login || '').toLowerCase().includes(q) || (x.name || '').toLowerCase().includes(q); });
     others = others.filter(function (x) { return !friendSet[x.login]; });
 
-    if (others.length) {
-      html += '<h2 class="sec-t">' + (q ? 'Найдено' : 'Пользователи') + ' (' + others.length + ')</h2>';
-      others.forEach(function (x) {
-        var login = x.login.toLowerCase();
-        var btn;
-        if (pendingOutSet[login]) btn = '<span class="mut sm">заявка отправлена</span>';
-        else if (pendingInSet[login]) btn = '<span class="mut sm">хочет добавить вас</span>';
-        else btn = '<button class="btn sm pri" data-add="' + escapeHtml(x.login) + '">В друзья</button>';
-        html += '<div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">' +
-          '<a href="#/user/' + encodeURIComponent(login) + '" style="color:inherit;text-decoration:none"><b>' + escapeHtml(x.name || x.login) + '</b></a> ' +
-          '<span class="mut sm" style="color:' + (x.online ? '#2e7d32' : '#999') + '">' + (x.online ? '● онлайн' : '○ офлайн') + '</span>' +
-          '<div style="display:flex;gap:6px">' +
-            '<a class="btn sm ghost" href="#/user/' + encodeURIComponent(login) + '" style="text-decoration:none">Профиль</a>' +
-            btn +
-          '</div>' +
-        '</div>';
-      });
+    if (q && others.length) {
+      html += '<h2 class="sec-t">Результаты поиска (' + others.length + ')</h2>';
+    } else if (!q && others.length) {
+      html += '<h2 class="sec-t">Пользователи (' + others.length + ')</h2>';
     }
+    others.forEach(function (x) {
+      var login = x.login.toLowerCase();
+      var btn;
+      if (pendingOutSet[login]) btn = '<span class="mut sm">заявка отправлена</span>';
+      else if (pendingInSet[login]) btn = '<span class="mut sm">хочет добавить вас</span>';
+      else btn = '<button class="btn sm pri" data-add="' + escapeHtml(x.login) + '">В друзья</button>';
+      html += '<div class="card" style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">' +
+        '<a href="#/user/' + encodeURIComponent(login) + '" style="color:inherit;text-decoration:none"><b>' + escapeHtml(x.name || x.login) + '</b> <span class="mut sm">@' + escapeHtml(x.login) + '</span></a> ' +
+        '<span class="mut sm" style="color:' + (x.online ? '#2e7d32' : '#999') + '">' + (x.online ? '● онлайн' : '○ офлайн') + '</span>' +
+        '<div style="display:flex;gap:6px">' +
+          '<a class="btn sm ghost" href="#/user/' + encodeURIComponent(login) + '" style="text-decoration:none">Профиль</a>' +
+          btn +
+        '</div>' +
+      '</div>';
+    });
 
-    if (!html) html = '<div class="empty-note">Пока никого. Пригласи друзей зайти на сайт!</div>';
+    if (!html) html = '<div class="empty-note">' + (q ? 'Никого не найдено.' : 'Пока никого. Пригласи друзей зайти на сайт!') + '</div>';
     container.innerHTML = html;
 
     container.querySelectorAll('[data-accept]').forEach(function (b) {
@@ -290,7 +297,7 @@
     });
   }
 
-  /* ---------- ПРОФИЛЬ ПОЛЬЗОВАТЕЛЯ ---------- */
+  /* ---------- профиль пользователя ---------- */
   function renderUserPage(login) {
     var view = document.getElementById('view');
     if (!view) return;
@@ -350,7 +357,7 @@
     });
   }
 
-  /* ---------- роутинг по хэшу ---------- */
+  /* ---------- роутинг ---------- */
   function route() {
     var h = location.hash || '';
     if (h.indexOf('#/chat') === 0) setTimeout(renderChatPage, 50);
