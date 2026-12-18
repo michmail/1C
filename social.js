@@ -24,15 +24,14 @@
 
   function callApi(url, action, data) {
     var body = Object.assign({ a: action }, data);
-    // Account API защищён проверкой ключа в doPost; без него users_all/users_search
-    // всегда возвращают {ok:false,error:'key'}, и каталог показывает только текущий аккаунт.
+    // Ключ нужен только первой таблице аккаунтов; социальные действия идут во вторую таблицу.
     if (url === ACCOUNTS_URL) body.key = ACCOUNTS_API_KEY;
     return fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
       body: JSON.stringify(body)
     }).then(function (r) { return r.text(); })
-      .then(function (t) { try { return JSON.parse(t); } catch (e) { return { ok:false, error:'net' }; } })
+      .then(function (t) { try { var out = JSON.parse(t); if (url === SOCIAL_URL && out && out.error === 'key') return { ok:false, error:'social_endpoint_is_accounts_api' }; return out; } catch (e) { return { ok:false, error:'net' }; } })
       .catch(function () { return { ok:false, error:'net' }; });
   }
 
@@ -323,7 +322,7 @@
       b.addEventListener('click', function () {
         callApi(SOCIAL_URL, 'friends_request', { fromLogin:u.login, toLogin:b.dataset.add }).then(function (r) {
           if (r.ok) loadFriends(u, query);
-          else alert('Ошибка: ' + (r.error || 'неизвестно'));
+          else alert('Не удалось отправить заявку: ' + (r.error==='social_endpoint_is_accounts_api'?'адрес второй Google Apps Script указывает на таблицу аккаунтов. Проверь SOCIAL_URL и публикацию второй Apps Script.':(r.error || 'ошибка')));
         });
       });
     });
@@ -399,7 +398,7 @@ var view=document.getElementById('view'),u=getUser();if(!view)return;if(!u){view
 view.innerHTML='<a class="back" href="#/friends">← К пользователям</a><h1 class="h-lg">Чат с @'+escapeHtml(login)+'</h1><div id="dm-messages" class="card" style="height:55vh;min-height:300px;overflow:auto;display:flex;flex-direction:column;gap:9px;padding:14px"></div><div class="card" style="display:flex;gap:8px;margin-top:10px"><input id="dm-input" class="inp" style="flex:1" placeholder="Написать сообщение..."><button id="dm-send" class="btn pri">Отправить</button></div>';
 var box=document.getElementById('dm-messages'),input=document.getElementById('dm-input'),send=document.getElementById('dm-send');
 function refresh(){callApi(SOCIAL_URL,'dm_list',{myLogin:u.login,otherLogin:login}).then(function(r){if(!box)return;if(!r.ok){box.innerHTML='<div class="mut">Не удалось загрузить переписку.</div>';return;}box.innerHTML=(r.messages||[]).map(function(m){var own=String(m.fromLogin).toLowerCase()===String(u.login).toLowerCase();return '<div style="align-self:'+(own?'flex-end':'flex-start')+';max-width:85%;padding:9px 12px;border-radius:12px;background:'+(own?'var(--acc)':'var(--card2)')+';color:'+(own?'var(--acc-ink)':'var(--ink)')+'"><div style="font-size:11px;opacity:.65">'+(own?'Вы':escapeHtml(login))+'</div>'+escapeHtml(m.message)+'</div>';}).join('')||'<div class="mut sm" style="text-align:center">Сообщений пока нет. Напишите первым!</div>';box.scrollTop=box.scrollHeight;});}
-function submit(){var message=input.value.trim();if(!message)return;send.disabled=true;callApi(SOCIAL_URL,'dm_send',{fromLogin:u.login,toLogin:login,message:message}).then(function(r){send.disabled=false;if(r.ok){input.value='';refresh();}else alert('Не удалось отправить сообщение: '+(r.error||'ошибка'));});}
+function submit(){var message=input.value.trim();if(!message)return;send.disabled=true;callApi(SOCIAL_URL,'dm_send',{fromLogin:u.login,toLogin:login,message:message}).then(function(r){send.disabled=false;if(r.ok){input.value='';refresh();}else alert('Не удалось отправить сообщение: '+(r.error==='social_endpoint_is_accounts_api'?'адрес второй Google Apps Script указывает на таблицу аккаунтов. Проверь SOCIAL_URL и публикацию второй Apps Script.':(r.error||'ошибка')));});}
 send.addEventListener('click',submit);input.addEventListener('keydown',function(e){if(e.key==='Enter')submit();});refresh();if(_chatTimer)clearInterval(_chatTimer);_chatTimer=setInterval(function(){if((location.hash||'').indexOf('#/chat/user/')===0&&document.getElementById('dm-messages'))refresh();else{clearInterval(_chatTimer);_chatTimer=null;}},CHAT_REFRESH);
 }
 function renderDialogs(){var u=getUser(),view=document.getElementById('view');if(!view)return;if(!u){view.innerHTML='<div class="empty-note">Войди в профиль, чтобы открыть чаты.</div>';return;}view.innerHTML='<h1 class="h-lg">Чаты</h1><p class="mut">Личные переписки</p><div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"><a class="btn pri" href="#/friends">Найти пользователей</a><a class="btn ghost" href="#/chat/general">Общий чат</a></div><div id="dm-dialogs" class="card">Загрузка...</div>';callApi(SOCIAL_URL,'dm_conversations',{myLogin:u.login}).then(function(r){var el=document.getElementById('dm-dialogs');if(!el)return;var items=r.ok?(r.conversations||[]):[];el.innerHTML=items.map(function(c){return '<a href="#/chat/user/'+encodeURIComponent(c.login)+'" style="display:block;padding:12px;border-bottom:1px solid var(--line);color:inherit;text-decoration:none"><b>@'+escapeHtml(c.login)+'</b><div class="mut sm">'+escapeHtml(c.lastMessage||'')+'</div></a>';}).join('')||'<div class="mut" style="padding:14px">Пока нет личных переписок. Найди пользователя и нажми «Написать».</div>';});}
