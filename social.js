@@ -207,14 +207,17 @@
   function loadFriends(u, query) {
     callApi(SOCIAL_URL, 'friends_list', { myLogin:u.login }).then(function (fr) {
       if (!fr.ok) fr = { friends:[], incoming:[], outgoing:[] };
+      var listBox = document.getElementById('social-friends-list');
+      if (listBox) listBox.innerHTML = '<div class="empty-note">Загружаем зарегистрированные аккаунты…</div>';
       callApi(ACCOUNTS_URL, 'users_all', { requesterRole:u.role }).then(function (ur) {
-        var allUsers = (ur.ok ? (ur.users || []) : []).filter(function (x) {
+        if (!ur || !ur.ok || !Array.isArray(ur.users)) {
+          if (listBox) listBox.innerHTML = '<div class="empty-note">Не удалось загрузить список аккаунтов из первой Google-таблицы. Ответ сервера: ' + escapeHtml((ur && ur.error) || 'неизвестная ошибка') + '. Проверь публикацию первой Apps Script.</div>';
+          return;
+        }
+        var allUsers = ur.users.filter(function (x) {
           return x && x.login;
         });
-        // Текущий аккаунт тоже показываем в каталоге, даже если API списка его не вернул.
-        if (!allUsers.some(function (x) { return String(x.login).toLowerCase() === String(u.login).toLowerCase(); })) {
-          allUsers.push({ id:u.id, login:u.login, name:u.name || u.login });
-        }
+        // Не подменяем ошибку API одним локальным аккаунтом: показываем именно каталог из таблицы.
         var logins = allUsers.map(function (x) { return x.login; });
         if (!logins.length) {
           renderFriends(u, fr, allUsers, query, {});
