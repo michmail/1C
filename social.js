@@ -12,6 +12,7 @@
   var CHAT_REFRESH = 8000;
   var _pingTimer = null;
   var _chatTimer = null;
+  var _friendsCache = null;
 
   function getUser() {
     try {
@@ -199,7 +200,7 @@
       '<div id="social-friends-list"></div>';
 
     var searchInput = document.getElementById('social-search');
-    searchInput.addEventListener('input', function () { loadFriends(u, searchInput.value.trim()); });
+    searchInput.addEventListener('input', function () { if (_friendsCache && _friendsCache.login === String(u.login).toLowerCase()) renderFriends(u, _friendsCache.data, _friendsCache.users, searchInput.value.trim(), _friendsCache.online); else loadFriends(u, searchInput.value.trim()); });
 
     loadFriends(u, '');
   }
@@ -220,6 +221,7 @@
         // Не подменяем ошибку API одним локальным аккаунтом: показываем именно каталог из таблицы.
         var logins = allUsers.map(function (x) { return x.login; });
         if (!logins.length) {
+          _friendsCache = { login:String(u.login).toLowerCase(), data:fr, users:allUsers, online:{} };
           renderFriends(u, fr, allUsers, query, {});
           return;
         }
@@ -228,6 +230,7 @@
           (pr.ok ? (pr.online || []) : []).forEach(function (o) {
             if (o && o.login) onlineSet[String(o.login).toLowerCase()] = true;
           });
+          _friendsCache = { login:String(u.login).toLowerCase(), data:fr, users:allUsers, online:onlineSet };
           renderFriends(u, fr, allUsers, query, onlineSet);
         });
       });
