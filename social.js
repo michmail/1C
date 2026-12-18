@@ -46,7 +46,7 @@
       a.href = '#/chat';
       a.dataset.r = 'chat';
       if (cls) a.className = cls;
-      a.innerHTML = '<span class="ti"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + CHAT_ICON + '</svg><b class="bd" hidden></b></span><span class="tl">Social JS</span>';
+      a.innerHTML = '<span class="ti"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + CHAT_ICON + '</svg><b class="bd" hidden></b></span><span class="tl">Чаты</span>';
       container.appendChild(a);
       container.style.setProperty('--n', container.querySelectorAll('a[data-r]').length);
     }
@@ -87,7 +87,7 @@
           '<div id="social-side-friends" style="margin-top:6px;display:flex;flex-direction:column;gap:6px"></div>' +
         '</aside>' +
         '<div class="chat-main" style="flex:1;min-width:260px">' +
-          '<h1 class="h-lg" style="margin:0 0 12px">Social JS</h1><p class="mut sm" style="margin:-6px 0 12px">Общий чат сообщества 1С Квест</p>' +
+          '<h1 class="h-lg" style="margin:0 0 12px">Чаты</h1><p class="mut sm" style="margin:-6px 0 12px">Общий чат сообщества 1С Квест</p>' +
           '<div class="card" style="padding:0;overflow:hidden;display:flex;flex-direction:column;height:calc(100vh - 260px);min-height:360px;max-height:640px">' +
             '<div id="social-msgs" style="flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px;background:var(--card2)"></div>' +
             '<div style="display:flex;border-top:1px solid var(--line);background:var(--card)">' +
@@ -187,7 +187,7 @@
 
     view.innerHTML =
       '<a class="back" href="#/chat">← К чату</a>' +
-      '<h1 class="h-lg">Social JS · Пользователи</h1>' +
+      '<h1 class="h-lg">Чаты · Пользователи</h1>' +
       '<p class="mut" style="margin:8px 0 18px">Все участники сайта в одном списке. Ищи по имени, нику, логину или ID. Зелёная точка — онлайн, красная — офлайн.</p>' +
       '<div class="card" style="margin-bottom:14px">' +
         '<input id="social-search" class="inp" placeholder="Поиск: имя, ник, логин или ID пользователя" />' +
@@ -285,7 +285,7 @@
             '<div class="mut sm">@' + escapeHtml(login) + (id ? ' · ID: ' + escapeHtml(id) : '') + '</div>' +
             '<div class="mut sm" style="color:' + (isOn ? '#16a34a' : '#dc2626') + '">' + (isOn ? 'Онлайн' : 'Офлайн') + '</div></div>' +
           '</div><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
-            '<a class="btn sm ghost" href="#/user/' + encodeURIComponent(login) + '" style="text-decoration:none">Профиль</a>' + action +
+            '<a class="btn sm ghost" href="#/user/' + encodeURIComponent(login) + '" style="text-decoration:none">Профиль</a>' + (isMe ? '' : '<a class="btn sm pri" href="#/chat/user/' + encodeURIComponent(login) + '" style="text-decoration:none">Написать</a>') + action +
           '</div></div>';
       });
     } else {
@@ -365,7 +365,7 @@
                 '<div class="mut sm" style="margin-top:6px;color:' + (info.online ? '#2e7d32' : '#999') + '">' + (info.online ? '● онлайн' : '○ офлайн') + '</div>' +
               '</div>' +
             '</div>' +
-            '<div style="margin-top:16px;display:flex;gap:8px">' + actionBtn + '</div>';
+            '<div style="margin-top:16px;display:flex;gap:8px">' + actionBtn + (isMe ? '' : '<a class="btn pri" href="#/chat/user/' + encodeURIComponent(login) + '" style="text-decoration:none">Написать сообщение</a>') + '</div>';
 
           var addBtn = document.getElementById('social-user-add');
           if (addBtn) addBtn.addEventListener('click', function () {
@@ -384,9 +384,19 @@
     });
   }
 
+function renderDirectChat(login){
+var view=document.getElementById('view'),u=getUser();if(!view)return;if(!u){view.innerHTML='<div class="empty-note">Войди в профиль, чтобы открыть переписку.</div>';return;}login=String(login||'').toLowerCase();if(!login||login===String(u.login).toLowerCase()){view.innerHTML='<div class="empty-note">Нельзя открыть переписку с самим собой.</div>';return;}
+view.innerHTML='<a class="back" href="#/friends">← К пользователям</a><h1 class="h-lg">Чат с @'+escapeHtml(login)+'</h1><div id="dm-messages" class="card" style="height:55vh;min-height:300px;overflow:auto;display:flex;flex-direction:column;gap:9px;padding:14px"></div><div class="card" style="display:flex;gap:8px;margin-top:10px"><input id="dm-input" class="inp" style="flex:1" placeholder="Написать сообщение..."><button id="dm-send" class="btn pri">Отправить</button></div>';
+var box=document.getElementById('dm-messages'),input=document.getElementById('dm-input'),send=document.getElementById('dm-send');
+function refresh(){callApi(SOCIAL_URL,'dm_list',{myLogin:u.login,otherLogin:login}).then(function(r){if(!box)return;if(!r.ok){box.innerHTML='<div class="mut">Не удалось загрузить переписку.</div>';return;}box.innerHTML=(r.messages||[]).map(function(m){var own=String(m.fromLogin).toLowerCase()===String(u.login).toLowerCase();return '<div style="align-self:'+(own?'flex-end':'flex-start')+';max-width:85%;padding:9px 12px;border-radius:12px;background:'+(own?'var(--acc)':'var(--card2)')+';color:'+(own?'var(--acc-ink)':'var(--ink)')+'"><div style="font-size:11px;opacity:.65">'+(own?'Вы':escapeHtml(login))+'</div>'+escapeHtml(m.message)+'</div>';}).join('')||'<div class="mut sm" style="text-align:center">Сообщений пока нет. Напишите первым!</div>';box.scrollTop=box.scrollHeight;});}
+function submit(){var message=input.value.trim();if(!message)return;send.disabled=true;callApi(SOCIAL_URL,'dm_send',{fromLogin:u.login,toLogin:login,message:message}).then(function(r){send.disabled=false;if(r.ok){input.value='';refresh();}else alert('Не удалось отправить сообщение: '+(r.error||'ошибка'));});}
+send.addEventListener('click',submit);input.addEventListener('keydown',function(e){if(e.key==='Enter')submit();});refresh();if(_chatTimer)clearInterval(_chatTimer);_chatTimer=setInterval(function(){if((location.hash||'').indexOf('#/chat/user/')===0&&document.getElementById('dm-messages'))refresh();else{clearInterval(_chatTimer);_chatTimer=null;}},CHAT_REFRESH);
+}
+function renderDialogs(){var u=getUser(),view=document.getElementById('view');if(!view)return;if(!u){view.innerHTML='<div class="empty-note">Войди в профиль, чтобы открыть чаты.</div>';return;}view.innerHTML='<h1 class="h-lg">Чаты</h1><p class="mut">Личные переписки</p><div id="dm-dialogs" class="card">Загрузка...</div><a class="btn ghost" href="#/friends">Найти пользователей</a>';callApi(SOCIAL_URL,'dm_conversations',{myLogin:u.login}).then(function(r){var el=document.getElementById('dm-dialogs');if(!el)return;var items=r.ok?(r.conversations||[]):[];el.innerHTML=items.map(function(c){return '<a href="#/chat/user/'+encodeURIComponent(c.login)+'" style="display:block;padding:12px;border-bottom:1px solid var(--line);color:inherit;text-decoration:none"><b>@'+escapeHtml(c.login)+'</b><div class="mut sm">'+escapeHtml(c.lastMessage||'')+'</div></a>';}).join('')||'<div class="mut" style="padding:14px">Пока нет личных переписок. Найди пользователя и нажми «Написать».</div>';});}
+
   function route() {
     var h = location.hash || '';
-    if (h.indexOf('#/chat') === 0) setTimeout(renderChatPage, 50);
+    if (h.indexOf('#/chat/user/') === 0) { var peer=decodeURIComponent(h.slice('#/chat/user/'.length)); setTimeout(function(){renderDirectChat(peer);},50); } else if (h === '#/chat' || h === '#/chat/') setTimeout(renderDialogs,50);
     else if (h.indexOf('#/friends') === 0) setTimeout(renderFriendsPage, 50);
     else if (h.indexOf('#/user/') === 0) {
       var login = decodeURIComponent(h.slice('#/user/'.length));
@@ -412,7 +422,7 @@
     if (view) {
       var obs = new MutationObserver(function () {
         var h = location.hash || '';
-        if (h.indexOf('#/chat') === 0 && !document.getElementById('social-msgs')) renderChatPage();
+        if (h.indexOf('#/chat/user/') === 0 && !document.getElementById('dm-messages')) { var peer=decodeURIComponent(h.slice('#/chat/user/'.length)); renderDirectChat(peer); } else if ((h === '#/chat' || h === '#/chat/') && !document.getElementById('dm-dialogs')) renderDialogs();
         else if (h.indexOf('#/friends') === 0 && !document.getElementById('social-friends-list')) renderFriendsPage();
         else if (h.indexOf('#/user/') === 0 && !document.getElementById('social-user-add') && !document.getElementById('social-user-remove') && !document.querySelector('.ava.xl')) {
           var login = decodeURIComponent(h.slice('#/user/'.length));
