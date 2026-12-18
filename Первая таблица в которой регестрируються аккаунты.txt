@@ -1,18 +1,18 @@
 var SECRET = 'r1c-d6fe0f4a8086aa91';
 var TZ     = 'Europe/Kaliningrad';
-var EV = 'События', US = 'Пользователи', AC = 'Аккаунты', SM = 'Сводка', PY = 'Платежи';
+var EV = 'Г‘Г®ГЎГ»ГІГЁГї', US = 'ГЏГ®Г«ГјГ§Г®ГўГ ГІГҐГ«ГЁ', AC = 'ГЂГЄГЄГ ГіГ­ГІГ»', SM = 'Г‘ГўГ®Г¤ГЄГ ', PY = 'ГЏГ«Г ГІГҐГ¦ГЁ';
 
-var EV_HEAD = ['Время', 'Событие', 'Логин', 'Имя', 'Страница', 'Данные', 'Посетитель', 'Сессия', 'Устройство', 'Экран', 'Язык', 'Часовой пояс', 'Стиль'];
-var US_HEAD = ['Логин', 'Имя', 'Зарегистрирован', 'Первый вход', 'Последний визит', 'Входов', 'Визитов', 'Последняя страница', 'Устройство', 'XP', 'Уроков сдано'];
-var AC_HEAD = ['Логин', 'Имя', 'Создан', 'Последний вход', 'Входов', 'ID', 'Соль', 'Алгоритм', 'Отпечаток пароля', 'Версия входа', 'Ревизия', 'Обновлено', 'Размер данных', 'О себе',
-  'Данные 1', 'Данные 2', 'Данные 3', 'Данные 4', 'Данные 5', 'Данные 6', 'Подписка до', 'Тариф'];
-var PY_HEAD = ['Заказ', 'Логин', 'Тариф', 'Сумма, ?', 'Статус', 'Платёж ЮKassa', 'Создан', 'Оплачен', 'Подписка до', 'Заметка'];
+var EV_HEAD = ['Г‚Г°ГҐГ¬Гї', 'Г‘Г®ГЎГ»ГІГЁГҐ', 'Г‹Г®ГЈГЁГ­', 'Г€Г¬Гї', 'Г‘ГІГ°Г Г­ГЁГ¶Г ', 'Г„Г Г­Г­Г»ГҐ', 'ГЏГ®Г±ГҐГІГЁГІГҐГ«Гј', 'Г‘ГҐГ±Г±ГЁГї', 'Г“Г±ГІГ°Г®Г©Г±ГІГўГ®', 'ГќГЄГ°Г Г­', 'ГџГ§Г»ГЄ', 'Г—Г Г±Г®ГўГ®Г© ГЇГ®ГїГ±', 'Г‘ГІГЁГ«Гј'];
+var US_HEAD = ['Г‹Г®ГЈГЁГ­', 'Г€Г¬Гї', 'Г‡Г Г°ГҐГЈГЁГ±ГІГ°ГЁГ°Г®ГўГ Г­', 'ГЏГҐГ°ГўГ»Г© ГўГµГ®Г¤', 'ГЏГ®Г±Г«ГҐГ¤Г­ГЁГ© ГўГЁГ§ГЁГІ', 'Г‚ГµГ®Г¤Г®Гў', 'Г‚ГЁГ§ГЁГІГ®Гў', 'ГЏГ®Г±Г«ГҐГ¤Г­ГїГї Г±ГІГ°Г Г­ГЁГ¶Г ', 'Г“Г±ГІГ°Г®Г©Г±ГІГўГ®', 'XP', 'Г“Г°Г®ГЄГ®Гў Г±Г¤Г Г­Г®'];
+var AC_HEAD = ['Г‹Г®ГЈГЁГ­', 'Г€Г¬Гї', 'Г‘Г®Г§Г¤Г Г­', 'ГЏГ®Г±Г«ГҐГ¤Г­ГЁГ© ГўГµГ®Г¤', 'Г‚ГµГ®Г¤Г®Гў', 'ID', 'Г‘Г®Г«Гј', 'ГЂГ«ГЈГ®Г°ГЁГІГ¬', 'ГЋГІГЇГҐГ·Г ГІГ®ГЄ ГЇГ Г°Г®Г«Гї', 'Г‚ГҐГ°Г±ГЁГї ГўГµГ®Г¤Г ', 'ГђГҐГўГЁГ§ГЁГї', 'ГЋГЎГ­Г®ГўГ«ГҐГ­Г®', 'ГђГ Г§Г¬ГҐГ° Г¤Г Г­Г­Г»Гµ', 'ГЋ Г±ГҐГЎГҐ',
+  'Г„Г Г­Г­Г»ГҐ 1', 'Г„Г Г­Г­Г»ГҐ 2', 'Г„Г Г­Г­Г»ГҐ 3', 'Г„Г Г­Г­Г»ГҐ 4', 'Г„Г Г­Г­Г»ГҐ 5', 'Г„Г Г­Г­Г»ГҐ 6', 'ГЏГ®Г¤ГЇГЁГ±ГЄГ  Г¤Г®', 'Г’Г Г°ГЁГґ'];
+var PY_HEAD = ['Г‡Г ГЄГ Г§', 'Г‹Г®ГЈГЁГ­', 'Г’Г Г°ГЁГґ', 'Г‘ГіГ¬Г¬Г , ?', 'Г‘ГІГ ГІГіГ±', 'ГЏГ«Г ГІВёГ¦ ГћKassa', 'Г‘Г®Г§Г¤Г Г­', 'ГЋГЇГ«Г Г·ГҐГ­', 'ГЏГ®Г¤ГЇГЁГ±ГЄГ  Г¤Г®', 'Г‡Г Г¬ГҐГІГЄГ '];
 var P = { order: 1, login: 2, plan: 3, rub: 4, status: 5, pid: 6, created: 7, paid: 8, until: 9, note: 10 };
 
 var PLANS = {
-  day:   { days: 1,  rub: 1,  title: '1 день' },
-  half:  { days: 15, rub: 15, title: '15 дней' },
-  month: { days: 30, rub: 30, title: '30 дней' }
+  day:   { days: 1,  rub: 1,  title: '1 Г¤ГҐГ­Гј' },
+  half:  { days: 15, rub: 15, title: '15 Г¤Г­ГҐГ©' },
+  month: { days: 30, rub: 30, title: '30 Г¤Г­ГҐГ©' }
 };
 var TRIAL_DAYS = 3;
 var PAY_HOURS = 24;
@@ -20,9 +20,9 @@ var C = { login: 1, name: 2, created: 3, last: 4, logins: 5, id: 6, salt: 7, alg
 var CHUNK = 40000, NCHUNK = 6;
 
 var EVENT_NAMES = { visit: 1, page: 1, register: 1, login: 1, logout: 1, test: 1, practice: 1, game: 1, ping: 1 };
-var RESERVED = { admin: 1, administrator: 1, root: 1, system: 1, 'админ': 1, 'администратор': 1 };
+var RESERVED = { admin: 1, administrator: 1, root: 1, system: 1, 'Г Г¤Г¬ГЁГ­': 1, 'Г Г¤Г¬ГЁГ­ГЁГ±ГІГ°Г ГІГ®Г°': 1 };
 var TOKEN_DAYS = 30;
-var LOGIN_RE = /^[a-z0-9_а-яё][a-z0-9_.\-а-яё]{2,29}$/;
+var LOGIN_RE = /^[a-z0-9_Г -ГїВё][a-z0-9_.\-Г -ГїВё]{2,29}$/;
 
 function doPost(e) {
   try {
@@ -317,7 +317,7 @@ function aOrder_(b) {
       amount: { value: plan.rub.toFixed(2), currency: 'RUB' },
       capture: true,
       confirmation: { type: 'redirect', return_url: ret + '#/pay?o=' + order },
-      description: ('Подписка «1С Квест»: ' + plan.title).slice(0, 128),
+      description: ('ГЏГ®Г¤ГЇГЁГ±ГЄГ  В«1Г‘ ГЉГўГҐГ±ГІВ»: ' + plan.title).slice(0, 128),
       metadata: { order: order, login: t.login }
     }, order);
   } catch (e) { return { ok: false, error: 'pay' }; }
@@ -346,7 +346,7 @@ function settle_(py, row) {
   if (j.status === 'succeeded' && j.paid === true) {
     var good = j.amount && String(j.amount.currency) === 'RUB' && Math.abs(Number(j.amount.value) - plan.rub) < 0.005 &&
       j.metadata && String(j.metadata.order) === order;
-    if (!good) { setCell_(py, row, P.status, 'mismatch'); setCell_(py, row, P.note, 'Сумма или заказ не совпали'); return 'mismatch'; }
+    if (!good) { setCell_(py, row, P.status, 'mismatch'); setCell_(py, row, P.note, 'Г‘ГіГ¬Г¬Г  ГЁГ«ГЁ Г§Г ГЄГ Г§ Г­ГҐ Г±Г®ГўГЇГ Г«ГЁ'); return 'mismatch'; }
     return locked_(function () {
       if (String(py.getRange(row, P.status).getValue()) !== 'pending') return String(py.getRange(row, P.status).getValue());
       var until = grant_(String(r[P.login - 1]), plan);
@@ -393,9 +393,9 @@ function checkPending() {
 }
 
 function payTest() {
-  if (!payOn_()) { Logger.log('Ключи не заданы: добавь YK_SHOP и YK_KEY в Настройки проекта > Свойства скрипта.'); return; }
+  if (!payOn_()) { Logger.log('ГЉГ«ГѕГ·ГЁ Г­ГҐ Г§Г Г¤Г Г­Г»: Г¤Г®ГЎГ ГўГј YK_SHOP ГЁ YK_KEY Гў ГЌГ Г±ГІГ°Г®Г©ГЄГЁ ГЇГ°Г®ГҐГЄГІГ  > Г‘ГўГ®Г©Г±ГІГўГ  Г±ГЄГ°ГЁГЇГІГ .'); return; }
   var r = ykFetch_('get', '/payments?limit=1');
-  Logger.log(r.code === 200 ? 'Ключи верные. Оплата подключена.' : 'ЮKassa ответила кодом ' + r.code + ' — проверь shopId и секретный ключ (' + JSON.stringify(r.body) + ')');
+  Logger.log(r.code === 200 ? 'ГЉГ«ГѕГ·ГЁ ГўГҐГ°Г­Г»ГҐ. ГЋГЇГ«Г ГІГ  ГЇГ®Г¤ГЄГ«ГѕГ·ГҐГ­Г .' : 'ГћKassa Г®ГІГўГҐГІГЁГ«Г  ГЄГ®Г¤Г®Г¬ ' + r.code + ' В— ГЇГ°Г®ГўГҐГ°Гј shopId ГЁ Г±ГҐГЄГ°ГҐГІГ­Г»Г© ГЄГ«ГѕГ· (' + JSON.stringify(r.body) + ')');
 }
 
 function trigger_() {
@@ -483,9 +483,9 @@ function setup() {
   PropertiesService.getScriptProperties().setProperty('SSID', ss.getId());
   pepper_(); tkey_();
   setup_(ss);
-  try { trigger_(); } catch (e) { Logger.log('Триггер проверки оплат не создан: ' + e); }
+  try { trigger_(); } catch (e) { Logger.log('Г’Г°ГЁГЈГЈГҐГ° ГЇГ°Г®ГўГҐГ°ГЄГЁ Г®ГЇГ«Г ГІ Г­ГҐ Г±Г®Г§Г¤Г Г­: ' + e); }
   SpreadsheetApp.flush();
-  Logger.log('Готово. Теперь: Начать развертывание > Веб-приложение.');
+  Logger.log('ГѓГ®ГІГ®ГўГ®. Г’ГҐГЇГҐГ°Гј: ГЌГ Г·Г ГІГј Г°Г Г§ГўГҐГ°ГІГ»ГўГ Г­ГЁГҐ > Г‚ГҐГЎ-ГЇГ°ГЁГ«Г®Г¦ГҐГ­ГЁГҐ.');
 }
 
 function head_(sh, head, widths) {
@@ -520,27 +520,27 @@ function setup_(ss) {
   us.getRange('C:E').setNumberFormat('dd.MM.yyyy HH:mm');
 
   sm.clear();
-  sm.getRange('A1').setValue('1С Квест — сводка').setFontSize(16).setFontWeight('bold');
-  sm.getRange('A2').setValue('Обновляется само. Не стирай первую строку листов «Аккаунты», «События», «Пользователи».').setFontColor('#666666');
+  sm.getRange('A1').setValue('1Г‘ ГЉГўГҐГ±ГІ В— Г±ГўГ®Г¤ГЄГ ').setFontSize(16).setFontWeight('bold');
+  sm.getRange('A2').setValue('ГЋГЎГ­Г®ГўГ«ГїГҐГІГ±Гї Г±Г Г¬Г®. ГЌГҐ Г±ГІГЁГ°Г Г© ГЇГҐГ°ГўГіГѕ Г±ГІГ°Г®ГЄГі Г«ГЁГ±ГІГ®Гў В«ГЂГЄГЄГ ГіГ­ГІГ»В», В«Г‘Г®ГЎГ»ГІГЁГїВ», В«ГЏГ®Г«ГјГ§Г®ГўГ ГІГҐГ«ГЁВ».').setFontColor('#666666');
   var L = [
-    ['Зарегистрировано аккаунтов', '=COUNTA(' + AC + '!A2:A)'],
-    ['Уникальных посетителей за всё время', '=IFERROR(COUNTUNIQUE(' + EV + '!G2:G),0)'],
-    ['Сейчас на сайте (были за последние 10 мин)', '=SUMPRODUCT((' + US + '!E2:E500<>"")*(' + US + '!E2:E500>NOW()-10/1440))'],
-    ['Посетителей сегодня', '=IFERROR(ROWS(UNIQUE(FILTER(' + EV + '!G2:G,' + EV + '!A2:A>=TODAY()))),0)'],
-    ['Входов сегодня', '=COUNTIFS(' + AC + '!D:D,">="&TODAY())'],
-    ['Регистраций сегодня', '=COUNTIFS(' + AC + '!C:C,">="&TODAY())'],
-    ['Всего входов', '=SUM(' + AC + '!E2:E)'],
-    ['Активных подписок сейчас', '=COUNTIFS(' + AC + '!U2:U,">"&NOW())'],
-    ['Оплат за всё время', '=COUNTIFS(' + PY + '!E2:E,"paid")'],
-    ['Выручка за всё время, ?', '=SUMIFS(' + PY + '!D2:D,' + PY + '!E2:E,"paid")']
+    ['Г‡Г Г°ГҐГЈГЁГ±ГІГ°ГЁГ°Г®ГўГ Г­Г® Г ГЄГЄГ ГіГ­ГІГ®Гў', '=COUNTA(' + AC + '!A2:A)'],
+    ['Г“Г­ГЁГЄГ Г«ГјГ­Г»Гµ ГЇГ®Г±ГҐГІГЁГІГҐГ«ГҐГ© Г§Г  ГўГ±Вё ГўГ°ГҐГ¬Гї', '=IFERROR(COUNTUNIQUE(' + EV + '!G2:G),0)'],
+    ['Г‘ГҐГ©Г·Г Г± Г­Г  Г±Г Г©ГІГҐ (ГЎГ»Г«ГЁ Г§Г  ГЇГ®Г±Г«ГҐГ¤Г­ГЁГҐ 10 Г¬ГЁГ­)', '=SUMPRODUCT((' + US + '!E2:E500<>"")*(' + US + '!E2:E500>NOW()-10/1440))'],
+    ['ГЏГ®Г±ГҐГІГЁГІГҐГ«ГҐГ© Г±ГҐГЈГ®Г¤Г­Гї', '=IFERROR(ROWS(UNIQUE(FILTER(' + EV + '!G2:G,' + EV + '!A2:A>=TODAY()))),0)'],
+    ['Г‚ГµГ®Г¤Г®Гў Г±ГҐГЈГ®Г¤Г­Гї', '=COUNTIFS(' + AC + '!D:D,">="&TODAY())'],
+    ['ГђГҐГЈГЁГ±ГІГ°Г Г¶ГЁГ© Г±ГҐГЈГ®Г¤Г­Гї', '=COUNTIFS(' + AC + '!C:C,">="&TODAY())'],
+    ['Г‚Г±ГҐГЈГ® ГўГµГ®Г¤Г®Гў', '=SUM(' + AC + '!E2:E)'],
+    ['ГЂГЄГІГЁГўГ­Г»Гµ ГЇГ®Г¤ГЇГЁГ±Г®ГЄ Г±ГҐГ©Г·Г Г±', '=COUNTIFS(' + AC + '!U2:U,">"&NOW())'],
+    ['ГЋГЇГ«Г ГІ Г§Г  ГўГ±Вё ГўГ°ГҐГ¬Гї', '=COUNTIFS(' + PY + '!E2:E,"paid")'],
+    ['Г‚Г»Г°ГіГ·ГЄГ  Г§Г  ГўГ±Вё ГўГ°ГҐГ¬Гї, ?', '=SUMIFS(' + PY + '!D2:D,' + PY + '!E2:E,"paid")']
   ];
   L.forEach(function (r, i) {
     sm.getRange(4 + i, 1).setValue(r[0]);
     sm.getRange(4 + i, 2).setFormula(r[1]).setFontWeight('bold').setHorizontalAlignment('left');
   });
   var T0 = 4 + L.length + 1;
-  sm.getRange(T0, 1).setValue('По дням (последние 14)').setFontWeight('bold');
-  sm.getRange(T0 + 1, 1, 1, 5).setValues([['Дата', 'Визитов', 'Новых аккаунтов', 'Входов (события)', 'Игр']]).setFontWeight('bold').setBackground('#EEF1F6');
+  sm.getRange(T0, 1).setValue('ГЏГ® Г¤Г­ГїГ¬ (ГЇГ®Г±Г«ГҐГ¤Г­ГЁГҐ 14)').setFontWeight('bold');
+  sm.getRange(T0 + 1, 1, 1, 5).setValues([['Г„Г ГІГ ', 'Г‚ГЁГ§ГЁГІГ®Гў', 'ГЌГ®ГўГ»Гµ Г ГЄГЄГ ГіГ­ГІГ®Гў', 'Г‚ГµГ®Г¤Г®Гў (Г±Г®ГЎГ»ГІГЁГї)', 'Г€ГЈГ°']]).setFontWeight('bold').setBackground('#EEF1F6');
   for (var d = 0; d < 14; d++) {
     var r = T0 + 2 + d;
     sm.getRange(r, 1).setFormula('=TODAY()-' + d).setNumberFormat('dd.MM.yyyy (ddd)');
@@ -553,46 +553,18 @@ function setup_(ss) {
     sm.getRange(r, 5).setFormula(win(EV, 'game'));
   }
   sm.setColumnWidth(1, 330); sm.setColumnWidth(2, 110); sm.setColumnWidth(3, 130); sm.setColumnWidth(4, 130); sm.setColumnWidth(5, 70);
-  var def = ss.getSheetByName('Лист1') || ss.getSheetByName('Sheet1');
+  var def = ss.getSheetByName('Г‹ГЁГ±ГІ1') || ss.getSheetByName('Sheet1');
   if (def && ss.getSheets().length > 1 && def.getLastRow() === 0) ss.deleteSheet(def);
   return ss;
 }
 
-/* ===== ПОИСК И СПИСОК ПОЛЬЗОВАТЕЛЕЙ (для чата/друзей) ===== */
 function usersSearch(query, requesterRole) {
-  query = String(query || '').trim().toLowerCase();
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const sheet = ss.getSheetByName(AC) || ss.getSheetByName('Аккаунты') || ss.getSheets()[0];
-  const data = sheet.getDataRange().getValues();
-  if (!data.length) return { ok: true, users: [] };
-
-  const users = [];
-  for (let i = 1; i < data.length; i++) {
-    const r = data[i];
-    const login = String(r[0] || '').toLowerCase();
-    const name = String(r[1] || login);
-    if (!login) continue;
-    if (requesterRole !== 'admin' && login === 'admin') continue;
-    if (!query || login.indexOf(query) >= 0 || name.toLowerCase().indexOf(query) >= 0) {
-      users.push({ login: login, name: name });
-    }
-  }
-  return { ok: true, users: users.slice(0, 50) };
+  query=String(query||'').trim().toLowerCase(); const ss=book_(), sheet=ss.getSheetByName(AC)||ss.getSheets()[0], data=sheet.getDataRange().getValues(), users=[];
+  for(let i=1;i<data.length;i++){const r=data[i],login=String(r[C.login-1]||'').trim().toLowerCase(),name=String(r[C.name-1]||login).trim(),id=String(r[C.id-1]||'').trim();if(!login||(requesterRole!=='admin'&&login==='admin'))continue;if(!query||[login,name,id].some(v=>String(v).toLowerCase().indexOf(query)!==-1))users.push({id:id,userId:id,login:login,name:name});}
+  return {ok:true,users:users.slice(0,100)};
 }
-
 function usersAll(requesterRole) {
-  const ss = SpreadsheetApp.getActiveSpreadsheet();
-  const sheet = ss.getSheetByName(AC) || ss.getSheetByName('Аккаунты') || ss.getSheets()[0];
-  const data = sheet.getDataRange().getValues();
-  if (!data.length) return { ok: true, users: [] };
-  const users = [];
-  for (let i = 1; i < data.length; i++) {
-    const r = data[i];
-    const login = String(r[0] || '').toLowerCase();
-    const name = String(r[1] || login);
-    if (!login) continue;
-    if (requesterRole !== 'admin' && login === 'admin') continue;
-    users.push({ login: login, name: name });
-  }
-  return { ok: true, users: users.slice(0, 500) };
+  const ss=book_(),sheet=ss.getSheetByName(AC)||ss.getSheets()[0],data=sheet.getDataRange().getValues(),users=[];
+  for(let i=1;i<data.length;i++){const r=data[i],login=String(r[C.login-1]||'').trim().toLowerCase();if(!login||(requesterRole!=='admin'&&login==='admin'))continue;const name=String(r[C.name-1]||login).trim(),id=String(r[C.id-1]||'').trim();users.push({id:id,userId:id,login:login,name:name});}
+  return {ok:true,users:users.slice(0,500)};
 }

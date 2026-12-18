@@ -1,13 +1,14 @@
 /* =====================================================
-   1Ñ Êâåñò — Îáùèé ÷àò + Äğóçüÿ + Îíëàéí (âòîğàÿ òàáëèöà).
-   Àâòîî÷èñòêà ÷àòà êàæäûé äåíü â 00:00.
+   1Ã‘ ÃŠÃ¢Ã¥Ã±Ã² â€” ÃÃ¡Ã¹Ã¨Ã© Ã·Ã Ã² + Ã„Ã°Ã³Ã§Ã¼Ã¿ + ÃÃ­Ã«Ã Ã©Ã­ (Ã¢Ã²Ã®Ã°Ã Ã¿ Ã²Ã Ã¡Ã«Ã¨Ã¶Ã ).
+   Ã€Ã¢Ã²Ã®Ã®Ã·Ã¨Ã±Ã²ÃªÃ  Ã·Ã Ã²Ã  ÃªÃ Ã¦Ã¤Ã»Ã© Ã¤Ã¥Ã­Ã¼ Ã¢ 00:00.
    ===================================================== */
 
 const SHEET_CHAT = 'chat';
 const SHEET_FRIENDS = 'friends';
 const SHEET_PRESENCE = 'presence';
+const SHEET_DM = 'direct_messages';
 
-/* ---------- ñëóæåáíîå ---------- */
+/* ---------- Ã±Ã«Ã³Ã¦Ã¥Ã¡Ã­Ã®Ã¥ ---------- */
 function json(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj))
     .setMimeType(ContentService.MimeType.JSON);
@@ -33,7 +34,7 @@ function getPresenceSheet() {
   return getSheet(SHEET_PRESENCE, ['login', 'name', 'lastSeen']);
 }
 
-/* ===================== ×ÀÒ ===================== */
+/* ===================== Ã—Ã€Ã’ ===================== */
 function chatList() {
   const sheet = getChatSheet();
   const data = sheet.getDataRange().getValues();
@@ -89,7 +90,7 @@ function setupDailyCleanup() {
   ScriptApp.newTrigger('clearChat').timeBased().atHour(0).everyDays(1).create();
 }
 
-/* ===================== ÄĞÓÇÜß ===================== */
+/* ===================== Ã„ÃÃ“Ã‡ÃœÃŸ ===================== */
 function friendsRequest(fromLogin, toLogin) {
   if (!fromLogin || !toLogin) return { ok: false, error: 'bad_params' };
   fromLogin = String(fromLogin).toLowerCase();
@@ -162,7 +163,7 @@ function friendsList(myLogin) {
   return { ok: true, friends: friends, incoming: incoming, outgoing: outgoing };
 }
 
-/* ===================== ÎÍËÀÉÍ ===================== */
+/* ===================== ÃÃÃ‹Ã€Ã‰Ã ===================== */
 function presencePing(login, name) {
   if (!login) return { ok: false, error: 'bad_params' };
   login = String(login).toLowerCase();
@@ -196,7 +197,7 @@ function presenceList(logins) {
   return { ok: true, online: online };
 }
 
-/* ===================== ÑÏÈÑÎÊ ÏÎËÜÇÎÂÀÒÅËÅÉ ===================== */
+/* ===================== Ã‘ÃÃˆÃ‘ÃÃŠ ÃÃÃ‹ÃœÃ‡ÃÃ‚Ã€Ã’Ã…Ã‹Ã…Ã‰ ===================== */
 function usersList() {
   const sheet = getPresenceSheet();
   const data = sheet.getDataRange().getValues();
@@ -216,6 +217,10 @@ function usersList() {
   return { ok: true, users: users };
 }
 
+function dmSend(fromLogin,toLogin,message){fromLogin=String(fromLogin||'').trim().toLowerCase();toLogin=String(toLogin||'').trim().toLowerCase();message=String(message||'').trim().slice(0,2000);if(!fromLogin||!toLogin||fromLogin===toLogin||!message)return{ok:false,error:'bad_params'};const id='d'+Date.now()+Math.random().toString(36).slice(2,7);getDMSheet().appendRow([id,fromLogin,toLogin,message,Date.now()]);return{ok:true,id:id};}
+function dmList(myLogin,otherLogin){myLogin=String(myLogin||'').toLowerCase();otherLogin=String(otherLogin||'').toLowerCase();if(!myLogin||!otherLogin||myLogin===otherLogin)return{ok:false,messages:[]};const data=getDMSheet().getDataRange().getValues(),messages=[];for(let i=1;i<data.length;i++){const f=String(data[i][1]||'').toLowerCase(),t=String(data[i][2]||'').toLowerCase();if((f===myLogin&&t===otherLogin)||(f===otherLogin&&t===myLogin))messages.push({id:data[i][0],fromLogin:f,toLogin:t,message:data[i][3],created:data[i][4]});}return{ok:true,messages:messages.slice(-200)};}
+function dmConversations(myLogin){myLogin=String(myLogin||'').toLowerCase();if(!myLogin)return{ok:false,conversations:[]};const data=getDMSheet().getDataRange().getValues(),map={};for(let i=1;i<data.length;i++){const f=String(data[i][1]||'').toLowerCase(),t=String(data[i][2]||'').toLowerCase();if(f!==myLogin&&t!==myLogin)continue;const peer=f===myLogin?t:f,created=Number(data[i][4])||0;if(!map[peer]||created>map[peer].created)map[peer]={login:peer,lastMessage:String(data[i][3]||''),created:created};}return{ok:true,conversations:Object.keys(map).map(k=>map[k]).sort((a,b)=>b.created-a.created)};}
+
 /* ===================== doPost ===================== */
 function doPost(e) {
   try {
@@ -223,6 +228,9 @@ function doPost(e) {
     const a = body.a;
 
     if (a === 'chat_list') return json({ ok: true, messages: chatList() });
+    if (a === 'dm_send') return json(dmSend(body.fromLogin, body.toLogin, body.message));
+    if (a === 'dm_list') return json(dmList(body.myLogin, body.otherLogin));
+    if (a === 'dm_conversations') return json(dmConversations(body.myLogin));
     if (a === 'chat_post') return json(chatPost(body.login, body.name, body.role, body.message));
     if (a === 'chat_delete') return json(chatDelete(body.id, body.role));
 
