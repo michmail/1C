@@ -1,0 +1,598 @@
+var SECRET = 'r1c-d6fe0f4a8086aa91';
+var TZ     = 'Europe/Kaliningrad';
+var EV = 'События', US = 'Пользователи', AC = 'Аккаунты', SM = 'Сводка', PY = 'Платежи';
+
+var EV_HEAD = ['Время', 'Событие', 'Логин', 'Имя', 'Страница', 'Данные', 'Посетитель', 'Сессия', 'Устройство', 'Экран', 'Язык', 'Часовой пояс', 'Стиль'];
+var US_HEAD = ['Логин', 'Имя', 'Зарегистрирован', 'Первый вход', 'Последний визит', 'Входов', 'Визитов', 'Последняя страница', 'Устройство', 'XP', 'Уроков сдано'];
+var AC_HEAD = ['Логин', 'Имя', 'Создан', 'Последний вход', 'Входов', 'ID', 'Соль', 'Алгоритм', 'Отпечаток пароля', 'Версия входа', 'Ревизия', 'Обновлено', 'Размер данных', 'О себе',
+  'Данные 1', 'Данные 2', 'Данные 3', 'Данные 4', 'Данные 5', 'Данные 6', 'Подписка до', 'Тариф'];
+var PY_HEAD = ['Заказ', 'Логин', 'Тариф', 'Сумма, ?', 'Статус', 'Платёж ЮKassa', 'Создан', 'Оплачен', 'Подписка до', 'Заметка'];
+var P = { order: 1, login: 2, plan: 3, rub: 4, status: 5, pid: 6, created: 7, paid: 8, until: 9, note: 10 };
+
+var PLANS = {
+  day:   { days: 1,  rub: 1,  title: '1 день' },
+  half:  { days: 15, rub: 15, title: '15 дней' },
+  month: { days: 30, rub: 30, title: '30 дней' }
+};
+var TRIAL_DAYS = 3;
+var PAY_HOURS = 24;
+var C = { login: 1, name: 2, created: 3, last: 4, logins: 5, id: 6, salt: 7, alg: 8, hash: 9, ver: 10, rev: 11, upd: 12, size: 13, bio: 14, data: 15, until: 21, plan: 22 };
+var CHUNK = 40000, NCHUNK = 6;
+
+var EVENT_NAMES = { visit: 1, page: 1, register: 1, login: 1, logout: 1, test: 1, practice: 1, game: 1, ping: 1 };
+var RESERVED = { admin: 1, administrator: 1, root: 1, system: 1, 'админ': 1, 'администратор': 1 };
+var TOKEN_DAYS = 30;
+var LOGIN_RE = /^[a-z0-9_а-яё][a-z0-9_.\-а-яё]{2,29}$/;
+
+function doPost(e) {
+  try {
+    var b = JSON.parse(e.postData.contents);
+    if (!b || b.key !== SECRET) return reply_({ ok: false, error: 'key' });
+
+    if (b.a === 'users_search') {
+      return reply_(usersSearch(b.query, b.requesterRole || 'student'));
+    }
+    if (b.a === 'users_all') {
+      return reply_(usersAll(b.requesterRole || 'student'));
+    }
+
+    if (b.a) return reply_(account_(b));
+    return reply_(events_(b));
+  } catch (err) {
+    return reply_({ ok: false, error: 'server' });
+  }
+}
+
+function doGet() { return reply_({ ok: true, service: '1c-quest' }); }
+
+function reply_(o) {
+  return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function allow_(vid, n) {
+  var c = CacheService.getScriptCache(), k = 'rate_' + String(vid).slice(0, 40);
+  var used = Number(c.get(k) || 0);
+  if (used + n > 90) return false;
+  c.put(k, String(used + n), 60);
+  return true;
+}
+
+function clean_(v, max) {
+  var s = (v === null || v === undefined) ? '' : String(v);
+  s = s.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max || 100);
+  if (/^[=+\-@]/.test(s)) s = "'" + s;
+  return s;
+}
+function unq_(s) { return String(s || '').replace(/^'(?=[=+\-@])/, ''); }
+
+function book_() {
+  var id = PropertiesService.getScriptProperties().getProperty('SSID');
+  return id ? SpreadsheetApp.openById(id) : SpreadsheetApp.getActiveSpreadsheet();
+}
+
+function account_(b) {
+  var a = String(b.a), vid = String(b.vid || '?');
+  if (!allow_(vid, (a === 'push' || a === 'check') ? 1 : 3)) return { ok: false, error: 'rate' };
+  switch (a) {
+    case 'salt': return aSalt_(b);
+    case 'register': return locked_(function () { return aRegister_(b, vid); });
+    case 'login': return locked_(function () { return aLogin_(b); });
+    case 'pull': return aPull_(b);
+    case 'push': return locked_(function () { return aPush_(b); });
+    case 'order': return aOrder_(b);
+    case 'check': return aCheck_(b);
+  }
+  return { ok: false, error: 'action' };
+}
+
+function locked_(fn) {
+  var lock = LockService.getScriptLock();
+  lock.waitLock(25000);
+  try { return fn(); } finally { lock.releaseLock(); }
+}
+
+function normLogin_(s) {
+  s = String(s || '').trim().toLowerCase();
+  return LOGIN_RE.test(s) ? s : '';
+}
+
+function accSheet_() {
+  var ss = book_();
+  return ss.getSheetByName(AC) || setup_(ss).getSheetByName(AC);
+}
+
+function findAcc_(sh, login) {
+  var n = sh.getLastRow();
+  if (n < 2) return 0;
+  var col = sh.getRange(2, 1, n - 1, 1).getValues();
+  for (var i = 0; i < col.length; i++) if (String(col[i][0]).toLowerCase() === login) return i + 2;
+  return 0;
+}
+
+function pepper_() {
+  var p = PropertiesService.getScriptProperties(), v = p.getProperty('PEPPER');
+  if (!v) { v = Utilities.getUuid() + Utilities.getUuid(); p.setProperty('PEPPER', v); }
+  return v;
+}
+function tkey_() {
+  var p = PropertiesService.getScriptProperties(), v = p.getProperty('TKEY');
+  if (!v) { v = Utilities.getUuid() + Utilities.getUuid(); p.setProperty('TKEY', v); }
+  return v;
+}
+function hex_(bytes) {
+  return bytes.map(function (x) { return ('0' + (x & 255).toString(16)).slice(-2); }).join('');
+}
+function seal_(h) {
+  return hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, String(h) + '|' + pepper_(), Utilities.Charset.UTF_8));
+}
+
+function mkToken_(login, ver) {
+  var p = login + '|' + (Date.now() + TOKEN_DAYS * 864e5) + '|' + ver;
+  var sig = Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(p, tkey_()));
+  return Utilities.base64EncodeWebSafe(p, Utilities.Charset.UTF_8) + '.' + sig;
+}
+function checkToken_(sh, tok) {
+  try {
+    var parts = String(tok || '').split('.');
+    if (parts.length !== 2) return null;
+    var p = Utilities.newBlob(Utilities.base64DecodeWebSafe(parts[0])).getDataAsString();
+    var sig = Utilities.base64EncodeWebSafe(Utilities.computeHmacSha256Signature(p, tkey_()));
+    if (sig !== parts[1]) return null;
+    var f = p.split('|');
+    if (Number(f[1]) < Date.now()) return null;
+    var row = findAcc_(sh, f[0]);
+    if (!row) return null;
+    if (String(sh.getRange(row, C.ver).getValue()) !== f[2]) return null;
+    return { login: f[0], row: row };
+  } catch (e) { return null; }
+}
+
+function readData_(sh, row) {
+  var v = sh.getRange(row, C.data, 1, NCHUNK).getValues()[0], s = '';
+  for (var i = 0; i < v.length; i++) s += String(v[i] || '');
+  return s;
+}
+function writeData_(sh, row, data) {
+  var cells = [];
+  for (var i = 0; i < NCHUNK; i++) cells.push(data.slice(i * CHUNK, (i + 1) * CHUNK));
+  sh.getRange(row, C.data, 1, NCHUNK).setValues([cells]);
+}
+
+function aSalt_(b) {
+  var login = normLogin_(b.login);
+  if (!login) return { ok: true, found: false };
+  var sh = accSheet_(), row = findAcc_(sh, login);
+  if (!row) return { ok: true, found: false };
+  var r = sh.getRange(row, C.salt, 1, 2).getValues()[0];
+  return { ok: true, found: true, salt: String(r[0]), alg: String(r[1]) };
+}
+
+function aRegister_(b, vid) {
+  var login = normLogin_(b.login);
+  if (!login) return { ok: false, error: 'login' };
+  if (RESERVED[login]) return { ok: false, error: 'reserved' };
+  var salt = String(b.salt || ''), alg = String(b.alg || ''), hash = String(b.hash || ''), id = String(b.id || '');
+  if (salt.length < 6 || salt.length > 80 || (alg !== 'pbkdf2' && alg !== 'c53') || !/^[0-9a-f]{16,128}$/.test(hash) || !/^[A-Za-z0-9_\-]{3,40}$/.test(id)) return { ok: false, error: 'bad' };
+  var data = typeof b.data === 'string' ? b.data : '';
+  if (data.length > CHUNK * NCHUNK) return { ok: false, error: 'big' };
+
+  var cache = CacheService.getScriptCache(), cnt = Number(cache.get('reg_hour') || 0);
+  if (cnt >= 300) return { ok: false, error: 'rate' };
+
+  var sh = accSheet_();
+  if (findAcc_(sh, login)) return { ok: false, error: 'exists' };
+  var n = sh.getLastRow();
+  if (n >= 2) {
+    var ids = sh.getRange(2, C.id, n - 1, 1).getValues();
+    for (var i = 0; i < ids.length; i++) if (String(ids[i][0]) === id) return { ok: false, error: 'bad' };
+  }
+  cache.put('reg_hour', String(cnt + 1), 3600);
+
+  var now = new Date();
+  var row = [login, clean_(b.name, 60) || login, now, now, 1, id, salt, alg, seal_(hash), 1, 1, now, data.length, clean_(b.bio, 120)];
+  for (var k = 0; k < NCHUNK; k++) row.push(data.slice(k * CHUNK, (k + 1) * CHUNK));
+  sh.appendRow(row);
+  return { ok: true, token: mkToken_(login, 1), rev: 1, id: id };
+}
+
+function aLogin_(b) {
+  var login = normLogin_(b.login), hash = String(b.hash || '');
+  if (!login || !/^[0-9a-f]{16,128}$/.test(hash)) return { ok: false, error: 'bad' };
+  var cache = CacheService.getScriptCache(), fk = 'fail_' + login, fails = Number(cache.get(fk) || 0);
+  if (fails >= 7) return { ok: false, error: 'locked' };
+  var sh = accSheet_(), row = findAcc_(sh, login);
+  var r = row ? sh.getRange(row, 1, 1, C.bio).getValues()[0] : null;
+  if (!r || String(r[C.hash - 1]) !== seal_(hash)) {
+    cache.put(fk, String(fails + 1), 600);
+    return { ok: false, error: 'bad' };
+  }
+  cache.remove(fk);
+  sh.getRange(row, C.last).setValue(new Date());
+  sh.getRange(row, C.logins).setValue((Number(r[C.logins - 1]) || 0) + 1);
+  return {
+    ok: true, token: mkToken_(login, String(r[C.ver - 1])), id: String(r[C.id - 1]),
+    name: unq_(r[C.name - 1]), bio: unq_(r[C.bio - 1]), rev: Number(r[C.rev - 1]) || 1, data: readData_(sh, row),
+    sub: subOf_(sh, row)
+  };
+}
+
+function aPull_(b) {
+  var sh = accSheet_(), t = checkToken_(sh, b.token);
+  if (!t) return { ok: false, error: 'auth' };
+  var r = sh.getRange(t.row, 1, 1, C.bio).getValues()[0];
+  return {
+    ok: true, token: mkToken_(t.login, String(r[C.ver - 1])), rev: Number(r[C.rev - 1]) || 1,
+    name: unq_(r[C.name - 1]), bio: unq_(r[C.bio - 1]), data: readData_(sh, t.row),
+    sub: subOf_(sh, t.row)
+  };
+}
+
+function aPush_(b) {
+  var sh = accSheet_(), t = checkToken_(sh, b.token);
+  if (!t) return { ok: false, error: 'auth' };
+  var data = typeof b.data === 'string' ? b.data : '';
+  if (data.length > CHUNK * NCHUNK) return { ok: false, error: 'big' };
+  try { JSON.parse(data); } catch (e) { return { ok: false, error: 'bad' }; }
+  var rev = Number(sh.getRange(t.row, C.rev).getValue()) || 1;
+  if (!b.force && Number(b.rev) !== rev) {
+    return { ok: false, error: 'conflict', rev: rev, data: readData_(sh, t.row) };
+  }
+  var meta = b.meta || {};
+  writeData_(sh, t.row, data);
+  sh.getRange(t.row, C.rev).setValue(rev + 1);
+  sh.getRange(t.row, C.upd).setValue(new Date());
+  sh.getRange(t.row, C.size).setValue(data.length);
+  if (meta.name) sh.getRange(t.row, C.name).setValue(clean_(meta.name, 60));
+  if (meta.bio !== undefined) sh.getRange(t.row, C.bio).setValue(clean_(meta.bio, 120));
+  return { ok: true, rev: rev + 1 };
+}
+
+function sp_(k) { return PropertiesService.getScriptProperties().getProperty(k) || ''; }
+function payOn_() { return !!(sp_('YK_SHOP') && sp_('YK_KEY')); }
+
+function subOf_(sh, row) {
+  var v = sh.getRange(row, C.until, 1, 2).getValues()[0], created = toMs_(sh.getRange(row, C.created).getValue());
+  return {
+    until: toMs_(v[0]), plan: String(v[1] || ''), now: Date.now(), pay: payOn_(), plans: PLANS,
+    trial: created && TRIAL_DAYS > 0 ? created + TRIAL_DAYS * 864e5 : 0, trialDays: TRIAL_DAYS
+  };
+}
+function isDate_(v) { return Object.prototype.toString.call(v) === '[object Date]'; }
+function toMs_(v) {
+  if (isDate_(v)) return isNaN(v.getTime()) ? 0 : v.getTime();
+  if (typeof v === 'number') return v > 1e11 ? v : 0;
+  var m = /^(\d{1,2})\.(\d{1,2})\.(\d{4})(?:\s+(\d{1,2}):(\d{2}))?/.exec(String(v || '').trim());
+  if (!m) return 0;
+  var d = new Date(+m[3], +m[2] - 1, +m[1], m[4] ? +m[4] : 23, m[5] ? +m[5] : 59, 0);
+  return isNaN(d.getTime()) ? 0 : d.getTime();
+}
+
+function paySheet_() {
+  var ss = book_();
+  return ss.getSheetByName(PY) || setup_(ss).getSheetByName(PY);
+}
+function findOrder_(sh, order) {
+  var n = sh.getLastRow();
+  if (n < 2) return 0;
+  var col = sh.getRange(2, 1, n - 1, 1).getValues();
+  for (var i = 0; i < col.length; i++) if (String(col[i][0]) === order) return i + 2;
+  return 0;
+}
+
+function retUrl_(ret) {
+  ret = String(ret || '');
+  if (!/^https:\/\/[^\s?#]{4,300}$/.test(ret)) return '';
+  var site = sp_('SITE');
+  if (site && ret.indexOf(site) !== 0) return '';
+  return ret;
+}
+
+function ykFetch_(method, path, payload, idem) {
+  var h = { Authorization: 'Basic ' + Utilities.base64Encode(sp_('YK_SHOP') + ':' + sp_('YK_KEY')) };
+  if (idem) h['Idempotence-Key'] = idem;
+  var o = { method: method, headers: h, muteHttpExceptions: true };
+  if (payload) { o.contentType = 'application/json'; o.payload = JSON.stringify(payload); }
+  var r = UrlFetchApp.fetch('https://api.yookassa.ru/v3' + path, o), body = null;
+  try { body = JSON.parse(r.getContentText()); } catch (e) {}
+  return { code: r.getResponseCode(), body: body };
+}
+
+function aOrder_(b) {
+  var sh = accSheet_(), t = checkToken_(sh, b.token);
+  if (!t) return { ok: false, error: 'auth' };
+  var plan = PLANS[String(b.plan)];
+  if (!plan || !Object.prototype.hasOwnProperty.call(PLANS, String(b.plan))) return { ok: false, error: 'plan' };
+  if (!payOn_()) return { ok: false, error: 'paycfg' };
+  var ret = retUrl_(b.ret);
+  if (!ret) return { ok: false, error: 'ret' };
+
+  var py = paySheet_(), order = Utilities.getUuid().replace(/-/g, '').slice(0, 20);
+  var cache = CacheService.getScriptCache(), ck = 'ord_' + t.login, cnt = Number(cache.get(ck) || 0);
+  if (cnt >= 6) return { ok: false, error: 'rate' };
+  cache.put(ck, String(cnt + 1), 3600);
+
+  var res;
+  try {
+    res = ykFetch_('post', '/payments', {
+      amount: { value: plan.rub.toFixed(2), currency: 'RUB' },
+      capture: true,
+      confirmation: { type: 'redirect', return_url: ret + '#/pay?o=' + order },
+      description: ('Подписка «1С Квест»: ' + plan.title).slice(0, 128),
+      metadata: { order: order, login: t.login }
+    }, order);
+  } catch (e) { return { ok: false, error: 'pay' }; }
+
+  var ok = res.code === 200 && res.body && res.body.id && res.body.confirmation && res.body.confirmation.confirmation_url;
+  var now = new Date();
+  locked_(function () {
+    py.appendRow([order, t.login, String(b.plan), plan.rub, ok ? 'pending' : 'error', ok ? String(res.body.id) : '', now, '', '',
+      ok ? '' : clean_('HTTP ' + res.code + ' ' + JSON.stringify(res.body || ''), 300)]);
+  });
+  if (!ok) return { ok: false, error: 'pay' };
+  return { ok: true, order: order, url: String(res.body.confirmation.confirmation_url) };
+}
+
+function settle_(py, row) {
+  var r = py.getRange(row, 1, 1, PY_HEAD.length).getValues()[0];
+  var status = String(r[P.status - 1]);
+  if (status !== 'pending') return status;
+  var pid = String(r[P.pid - 1]), order = String(r[P.order - 1]), plan = PLANS[String(r[P.plan - 1])];
+  var created = isDate_(r[P.created - 1]) ? r[P.created - 1].getTime() : 0;
+  if (!pid || !plan) return status;
+  var res;
+  try { res = ykFetch_('get', '/payments/' + encodeURIComponent(pid)); } catch (e) { return status; }
+  var j = res.body;
+  if (res.code !== 200 || !j) return status;
+  if (j.status === 'succeeded' && j.paid === true) {
+    var good = j.amount && String(j.amount.currency) === 'RUB' && Math.abs(Number(j.amount.value) - plan.rub) < 0.005 &&
+      j.metadata && String(j.metadata.order) === order;
+    if (!good) { setCell_(py, row, P.status, 'mismatch'); setCell_(py, row, P.note, 'Сумма или заказ не совпали'); return 'mismatch'; }
+    return locked_(function () {
+      if (String(py.getRange(row, P.status).getValue()) !== 'pending') return String(py.getRange(row, P.status).getValue());
+      var until = grant_(String(r[P.login - 1]), plan);
+      py.getRange(row, P.status, 1, 1).setValue('paid');
+      py.getRange(row, P.paid).setValue(new Date());
+      py.getRange(row, P.until).setValue(until ? new Date(until) : '');
+      return 'paid';
+    });
+  }
+  if (j.status === 'canceled') { setCell_(py, row, P.status, 'canceled'); return 'canceled'; }
+  if (created && Date.now() - created > PAY_HOURS * 3600e3) { setCell_(py, row, P.status, 'expired'); return 'expired'; }
+  return 'pending';
+}
+function setCell_(sh, row, col, v) { locked_(function () { sh.getRange(row, col).setValue(v); }); }
+
+function grant_(login, plan) {
+  var ac = accSheet_(), row = findAcc_(ac, login);
+  if (!row) return 0;
+  var cur = toMs_(ac.getRange(row, C.until).getValue());
+  var until = Math.max(Date.now(), cur) + plan.days * 864e5;
+  ac.getRange(row, C.until).setValue(new Date(until));
+  var key = ''; for (var k in PLANS) if (PLANS[k] === plan) key = k;
+  ac.getRange(row, C.plan).setValue(key);
+  return until;
+}
+
+function aCheck_(b) {
+  var sh = accSheet_(), t = checkToken_(sh, b.token);
+  if (!t) return { ok: false, error: 'auth' };
+  var order = String(b.order || '');
+  if (!/^[0-9a-f]{10,40}$/.test(order)) return { ok: false, error: 'bad' };
+  var py = paySheet_(), row = findOrder_(py, order);
+  if (!row || String(py.getRange(row, P.login).getValue()).toLowerCase() !== t.login) return { ok: false, error: 'bad' };
+  var status = settle_(py, row);
+  return { ok: true, status: status, sub: subOf_(sh, t.row) };
+}
+
+function checkPending() {
+  if (!payOn_()) return;
+  var py = paySheet_(), n = py.getLastRow();
+  if (n < 2) return;
+  var st = py.getRange(2, P.status, n - 1, 1).getValues();
+  for (var i = 0; i < st.length; i++) if (String(st[i][0]) === 'pending') settle_(py, i + 2);
+}
+
+function payTest() {
+  if (!payOn_()) { Logger.log('Ключи не заданы: добавь YK_SHOP и YK_KEY в Настройки проекта > Свойства скрипта.'); return; }
+  var r = ykFetch_('get', '/payments?limit=1');
+  Logger.log(r.code === 200 ? 'Ключи верные. Оплата подключена.' : 'ЮKassa ответила кодом ' + r.code + ' — проверь shopId и секретный ключ (' + JSON.stringify(r.body) + ')');
+}
+
+function trigger_() {
+  var has = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'checkPending'; });
+  if (!has) ScriptApp.newTrigger('checkPending').timeBased().everyMinutes(5).create();
+}
+
+function events_(b) {
+  var evs = (b.events || []).slice(0, 40);
+  if (!evs.length) return { ok: true };
+  if (!allow_(String(b.vid || '?'), evs.length)) return { ok: false, error: 'rate' };
+  locked_(function () { write_(b, evs); });
+  return { ok: true };
+}
+
+function write_(b, evs) {
+  var ss = book_();
+  var sh = ss.getSheetByName(EV) || setup_(ss).getSheetByName(EV);
+  var us = ss.getSheetByName(US);
+  var dev = b.dev || {};
+  var now = Date.now(), sent = Number(b.sent) || now;
+  var rows = [], byUser = {};
+
+  evs.forEach(function (ev) {
+    var name = String(ev.e || '');
+    if (!EVENT_NAMES[name]) return;
+    var t = Number(ev.t) || sent;
+    var age = Math.min(Math.max(0, sent - t), 7 * 86400000);
+    var ts = new Date(now - age);
+    var u = ev.u || null;
+    var login = u ? clean_(u.l, 40) : '';
+    if (name !== 'ping') {
+      rows.push([ts, name, login, u ? clean_(u.n, 60) : '', clean_(ev.p, 80),
+        ev.d ? clean_(JSON.stringify(ev.d), 200) : '',
+        clean_(b.vid, 30), clean_(b.sid, 30), clean_(dev.ua, 60), clean_(dev.scr, 20), clean_(dev.lang, 12), clean_(dev.tz, 40), clean_(dev.skin, 30)]);
+    }
+    if (login) {
+      var k = login.toLowerCase();
+      var a = byUser[k] || (byUser[k] = { login: login, name: '', first: null, reg: null, last: ts, page: '', logins: 0, visits: 0, xp: '', done: '' });
+      a.name = u.n ? clean_(u.n, 60) : a.name;
+      if (ts > a.last) a.last = ts;
+      if (name === 'register') a.reg = ts;
+      if (name === 'login' || name === 'register') { a.logins++; if (!a.first) a.first = ts; }
+      if (name === 'visit') a.visits++;
+      if (name === 'page') a.page = clean_(ev.p, 80);
+      if (u.x !== undefined && u.x !== null && isFinite(u.x)) a.xp = Number(u.x);
+      if (u.k !== undefined && u.k !== null && isFinite(u.k)) a.done = Number(u.k);
+    }
+  });
+
+  if (rows.length) sh.getRange(sh.getLastRow() + 1, 1, rows.length, EV_HEAD.length).setValues(rows);
+
+  Object.keys(byUser).forEach(function (k) {
+    var a = byUser[k], r = findUser_(us, a.login);
+    var devTxt = clean_(dev.ua, 60);
+    if (!r) {
+      us.appendRow([a.login, a.name, a.reg || '', a.first || '', a.last, a.logins, a.visits, a.page, devTxt, a.xp, a.done]);
+      return;
+    }
+    var cur = us.getRange(r, 1, 1, US_HEAD.length).getValues()[0];
+    if (a.name) cur[1] = a.name;
+    if (a.reg && !cur[2]) cur[2] = a.reg;
+    if (a.first && !cur[3]) cur[3] = a.first;
+    cur[4] = a.last;
+    cur[5] = (Number(cur[5]) || 0) + a.logins;
+    cur[6] = (Number(cur[6]) || 0) + a.visits;
+    if (a.page) cur[7] = a.page;
+    if (devTxt) cur[8] = devTxt;
+    if (a.xp !== '') cur[9] = a.xp;
+    if (a.done !== '') cur[10] = a.done;
+    us.getRange(r, 1, 1, US_HEAD.length).setValues([cur]);
+  });
+}
+
+function findUser_(us, login) {
+  var n = us.getLastRow();
+  if (n < 2) return 0;
+  var col = us.getRange(2, 1, n - 1, 1).getValues(), low = login.toLowerCase();
+  for (var i = 0; i < col.length; i++) if (String(col[i][0]).toLowerCase() === low) return i + 2;
+  return 0;
+}
+
+function setup() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  PropertiesService.getScriptProperties().setProperty('SSID', ss.getId());
+  pepper_(); tkey_();
+  setup_(ss);
+  try { trigger_(); } catch (e) { Logger.log('Триггер проверки оплат не создан: ' + e); }
+  SpreadsheetApp.flush();
+  Logger.log('Готово. Теперь: Начать развертывание > Веб-приложение.');
+}
+
+function head_(sh, head, widths) {
+  sh.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold').setBackground('#10131C').setFontColor('#FFFFFF');
+  sh.setFrozenRows(1);
+  widths.forEach(function (w, i) { sh.setColumnWidth(i + 1, w); });
+}
+
+function setup_(ss) {
+  ss.setSpreadsheetTimeZone(TZ);
+  var sm = ss.getSheetByName(SM) || ss.insertSheet(SM, 0);
+  var ac = ss.getSheetByName(AC) || ss.insertSheet(AC);
+  var us = ss.getSheetByName(US) || ss.insertSheet(US);
+  var ev = ss.getSheetByName(EV) || ss.insertSheet(EV);
+  var py = ss.getSheetByName(PY) || ss.insertSheet(PY);
+
+  head_(ac, AC_HEAD, [120, 140, 140, 140, 60, 130, 130, 80, 200, 70, 70, 140, 80, 160, 90, 90, 90, 90, 90, 90, 140, 80]);
+  ac.getRange('A:A').setNumberFormat('@');
+  ac.getRange('F:I').setNumberFormat('@');
+  ac.getRange('C:D').setNumberFormat('dd.MM.yyyy HH:mm');
+  ac.getRange('L:L').setNumberFormat('dd.MM.yyyy HH:mm');
+  ac.getRange('U:U').setNumberFormat('dd.MM.yyyy HH:mm');
+  ac.getRange('V:V').setNumberFormat('@');
+  head_(py, PY_HEAD, [170, 120, 70, 80, 90, 280, 140, 140, 140, 260]);
+  py.getRange('A:B').setNumberFormat('@');
+  py.getRange('F:F').setNumberFormat('@');
+  py.getRange('G:I').setNumberFormat('dd.MM.yyyy HH:mm');
+  head_(ev, EV_HEAD, [150, 90, 110, 130, 150, 220, 130, 110, 190, 80, 70, 130, 90]);
+  ev.getRange('A:A').setNumberFormat('dd.MM.yyyy HH:mm:ss');
+  head_(us, US_HEAD, [120, 140, 150, 150, 150, 70, 70, 150, 190, 70, 90]);
+  us.getRange('A:A').setNumberFormat('@');
+  us.getRange('C:E').setNumberFormat('dd.MM.yyyy HH:mm');
+
+  sm.clear();
+  sm.getRange('A1').setValue('1С Квест — сводка').setFontSize(16).setFontWeight('bold');
+  sm.getRange('A2').setValue('Обновляется само. Не стирай первую строку листов «Аккаунты», «События», «Пользователи».').setFontColor('#666666');
+  var L = [
+    ['Зарегистрировано аккаунтов', '=COUNTA(' + AC + '!A2:A)'],
+    ['Уникальных посетителей за всё время', '=IFERROR(COUNTUNIQUE(' + EV + '!G2:G),0)'],
+    ['Сейчас на сайте (были за последние 10 мин)', '=SUMPRODUCT((' + US + '!E2:E500<>"")*(' + US + '!E2:E500>NOW()-10/1440))'],
+    ['Посетителей сегодня', '=IFERROR(ROWS(UNIQUE(FILTER(' + EV + '!G2:G,' + EV + '!A2:A>=TODAY()))),0)'],
+    ['Входов сегодня', '=COUNTIFS(' + AC + '!D:D,">="&TODAY())'],
+    ['Регистраций сегодня', '=COUNTIFS(' + AC + '!C:C,">="&TODAY())'],
+    ['Всего входов', '=SUM(' + AC + '!E2:E)'],
+    ['Активных подписок сейчас', '=COUNTIFS(' + AC + '!U2:U,">"&NOW())'],
+    ['Оплат за всё время', '=COUNTIFS(' + PY + '!E2:E,"paid")'],
+    ['Выручка за всё время, ?', '=SUMIFS(' + PY + '!D2:D,' + PY + '!E2:E,"paid")']
+  ];
+  L.forEach(function (r, i) {
+    sm.getRange(4 + i, 1).setValue(r[0]);
+    sm.getRange(4 + i, 2).setFormula(r[1]).setFontWeight('bold').setHorizontalAlignment('left');
+  });
+  var T0 = 4 + L.length + 1;
+  sm.getRange(T0, 1).setValue('По дням (последние 14)').setFontWeight('bold');
+  sm.getRange(T0 + 1, 1, 1, 5).setValues([['Дата', 'Визитов', 'Новых аккаунтов', 'Входов (события)', 'Игр']]).setFontWeight('bold').setBackground('#EEF1F6');
+  for (var d = 0; d < 14; d++) {
+    var r = T0 + 2 + d;
+    sm.getRange(r, 1).setFormula('=TODAY()-' + d).setNumberFormat('dd.MM.yyyy (ddd)');
+    var win = function (sheet, name) {
+      return '=COUNTIFS(' + sheet + '!B:B,"' + name + '",' + sheet + '!A:A,">="&A' + r + ',' + sheet + '!A:A,"<"&(A' + r + '+1))';
+    };
+    sm.getRange(r, 2).setFormula(win(EV, 'visit'));
+    sm.getRange(r, 3).setFormula('=COUNTIFS(' + AC + '!C:C,">="&A' + r + ',' + AC + '!C:C,"<"&(A' + r + '+1))');
+    sm.getRange(r, 4).setFormula(win(EV, 'login'));
+    sm.getRange(r, 5).setFormula(win(EV, 'game'));
+  }
+  sm.setColumnWidth(1, 330); sm.setColumnWidth(2, 110); sm.setColumnWidth(3, 130); sm.setColumnWidth(4, 130); sm.setColumnWidth(5, 70);
+  var def = ss.getSheetByName('Лист1') || ss.getSheetByName('Sheet1');
+  if (def && ss.getSheets().length > 1 && def.getLastRow() === 0) ss.deleteSheet(def);
+  return ss;
+}
+
+/* ===== ПОИСК И СПИСОК ПОЛЬЗОВАТЕЛЕЙ (для чата/друзей) ===== */
+function usersSearch(query, requesterRole) {
+  query = String(query || '').trim().toLowerCase();
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(AC) || ss.getSheetByName('Аккаунты') || ss.getSheets()[0];
+  const data = sheet.getDataRange().getValues();
+  if (!data.length) return { ok: true, users: [] };
+
+  const users = [];
+  for (let i = 1; i < data.length; i++) {
+    const r = data[i];
+    const login = String(r[0] || '').toLowerCase();
+    const name = String(r[1] || login);
+    if (!login) continue;
+    if (requesterRole !== 'admin' && login === 'admin') continue;
+    if (!query || login.indexOf(query) >= 0 || name.toLowerCase().indexOf(query) >= 0) {
+      users.push({ login: login, name: name });
+    }
+  }
+  return { ok: true, users: users.slice(0, 50) };
+}
+
+function usersAll(requesterRole) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(AC) || ss.getSheetByName('Аккаунты') || ss.getSheets()[0];
+  const data = sheet.getDataRange().getValues();
+  if (!data.length) return { ok: true, users: [] };
+  const users = [];
+  for (let i = 1; i < data.length; i++) {
+    const r = data[i];
+    const login = String(r[0] || '').toLowerCase();
+    const name = String(r[1] || login);
+    if (!login) continue;
+    if (requesterRole !== 'admin' && login === 'admin') continue;
+    users.push({ login: login, name: name });
+  }
+  return { ok: true, users: users.slice(0, 500) };
+}
