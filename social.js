@@ -5,7 +5,8 @@
 (function () {
   'use strict';
 
- var ACCOUNTS_URL = 'https://script.google.com/macros/s/AKfycbzJAfSqDdcBVqutu4thPqhzfjGdg8OBZuGFugPkcQsTDE_x7UyUtY24piw0YuBkslBR/exec';
+ var ACCOUNTS_API_KEY = 'r1c-d6fe0f4a8086aa91';
+  var ACCOUNTS_URL = 'https://script.google.com/macros/s/AKfycbzJAfSqDdcBVqutu4thPqhzfjGdg8OBZuGFugPkcQsTDE_x7UyUtY24piw0YuBkslBR/exec';
   var SOCIAL_URL = 'https://script.google.com/macros/s/AKfycbwiSLLgoaf6t7mNvQqZRYacmghZ_b2-qUQyNtCDqjic82XvDhCwyQYDh84Go_jfBo-gpw/exec';
   var PING_INTERVAL = 30000;
   var CHAT_REFRESH = 8000;
@@ -22,6 +23,9 @@
 
   function callApi(url, action, data) {
     var body = Object.assign({ a: action }, data);
+    // Account API защищён проверкой ключа в doPost; без него users_all/users_search
+    // всегда возвращают {ok:false,error:'key'}, и каталог показывает только текущий аккаунт.
+    if (url === ACCOUNTS_URL) body.key = ACCOUNTS_API_KEY;
     return fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
