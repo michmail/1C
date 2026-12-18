@@ -33,6 +33,9 @@ function getFriendsSheet() {
 function getPresenceSheet() {
   return getSheet(SHEET_PRESENCE, ['login', 'name', 'lastSeen']);
 }
+function getDMSheet() {
+  return getSheet(SHEET_DM, ['id', 'fromLogin', 'toLogin', 'message', 'created']);
+}
 
 /* ===================== ×ÀÒ ===================== */
 function chatList() {
@@ -222,6 +225,8 @@ function dmList(myLogin,otherLogin){myLogin=String(myLogin||'').toLowerCase();ot
 function dmConversations(myLogin){myLogin=String(myLogin||'').toLowerCase();if(!myLogin)return{ok:false,conversations:[]};const data=getDMSheet().getDataRange().getValues(),map={};for(let i=1;i<data.length;i++){const f=String(data[i][1]||'').toLowerCase(),t=String(data[i][2]||'').toLowerCase();if(f!==myLogin&&t!==myLogin)continue;const peer=f===myLogin?t:f,created=Number(data[i][4])||0;if(!map[peer]||created>map[peer].created)map[peer]={login:peer,lastMessage:String(data[i][3]||''),created:created};}return{ok:true,conversations:Object.keys(map).map(k=>map[k]).sort((a,b)=>b.created-a.created)};}
 
 /* ===================== doPost ===================== */
+function doGet() { return json({ ok:true, service:'1c-quest-social', version:2 }); }
+
 function doPost(e) {
   try {
     const body = JSON.parse(e.postData.contents);
