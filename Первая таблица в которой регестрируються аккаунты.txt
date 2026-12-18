@@ -5,14 +5,14 @@ var EV = 'События', US = 'Пользователи', AC = 'Аккаунт
 var EV_HEAD = ['Время', 'Событие', 'Логин', 'Имя', 'Страница', 'Данные', 'Посетитель', 'Сессия', 'Устройство', 'Экран', 'Язык', 'Часовой пояс', 'Стиль'];
 var US_HEAD = ['Логин', 'Имя', 'Зарегистрирован', 'Первый вход', 'Последний визит', 'Входов', 'Визитов', 'Последняя страница', 'Устройство', 'XP', 'Уроков сдано'];
 var AC_HEAD = ['Логин', 'Имя', 'Создан', 'Последний вход', 'Входов', 'ID', 'Соль', 'Алгоритм', 'Отпечаток пароля', 'Версия входа', 'Ревизия', 'Обновлено', 'Размер данных', 'О себе',
-  'Äàííûå 1', 'Äàííûå 2', 'Äàííûå 3', 'Äàííûå 4', 'Äàííûå 5', 'Äàííûå 6', 'Ïîäïèñêà äî', 'Òàðèô'];
+  'Данные 1', 'Данные 2', 'Данные 3', 'Данные 4', 'Данные 5', 'Данные 6', 'Подписка до', 'Тариф'];
 var PY_HEAD = ['Заказ', 'Логин', 'Тариф', 'Сумма, ₽', 'Статус', 'Платёж ЮKassa', 'Создан', 'Оплачен', 'Подписка до', 'Заметка'];
 var P = { order: 1, login: 2, plan: 3, rub: 4, status: 5, pid: 6, created: 7, paid: 8, until: 9, note: 10 };
 
 var PLANS = {
-  day:   { days: 1,  rub: 1,  title: '1 äåíü' },
-  half:  { days: 15, rub: 15, title: '15 äíåé' },
-  month: { days: 30, rub: 30, title: '30 äíåé' }
+  day:   { days: 1,  rub: 1,  title: '1 день' },
+  half:  { days: 15, rub: 15, title: '15 дней' },
+  month: { days: 30, rub: 30, title: '30 дней' }
 };
 var TRIAL_DAYS = 3;
 var PAY_HOURS = 24;
@@ -20,7 +20,7 @@ var C = { login: 1, name: 2, created: 3, last: 4, logins: 5, id: 6, salt: 7, alg
 var CHUNK = 40000, NCHUNK = 6;
 
 var EVENT_NAMES = { visit: 1, page: 1, register: 1, login: 1, logout: 1, test: 1, practice: 1, game: 1, ping: 1 };
-var RESERVED = { admin: 1, administrator: 1, root: 1, system: 1, 'àäìèí': 1, 'àäìèíèñòðàòîð': 1 };
+var RESERVED = { admin: 1, administrator: 1, root: 1, system: 1, 'админ': 1, 'администратор': 1 };
 var TOKEN_DAYS = 30;
 var LOGIN_RE = /^[a-z0-9_à-ÿ¸][a-z0-9_.\-à-ÿ¸]{2,29}$/;
 
@@ -519,7 +519,7 @@ function setup_(ss) {
   us.getRange('A:A').setNumberFormat('@');
   us.getRange('C:E').setNumberFormat('dd.MM.yyyy HH:mm');
 
-  sm.clear();
+  // Не очищаем лист «Сводка» при повторной настройке.
   sm.getRange('A1').setValue('1Ñ Êâåñò  ñâîäêà').setFontSize(16).setFontWeight('bold');
   sm.getRange('A2').setValue('Îáíîâëÿåòñÿ ñàìî. Íå ñòèðàé ïåðâóþ ñòðîêó ëèñòîâ «Àêêàóíòû», «Ñîáûòèÿ», «Ïîëüçîâàòåëè».').setFontColor('#666666');
   var L = [
@@ -558,13 +558,51 @@ function setup_(ss) {
   return ss;
 }
 
-function usersSearch(query, requesterRole) {
-  query=String(query||'').trim().toLowerCase(); const sheet=accSheet_(), data=sheet.getDataRange().getValues(), users=[];
-  for(let i=1;i<data.length;i++){const r=data[i],login=String(r[C.login-1]||'').trim().toLowerCase(),name=String(r[C.name-1]||login).trim(),id=String(r[C.id-1]||'').trim();if(!login||(requesterRole!=='admin'&&login==='admin'))continue;if(!query||[login,name,id].some(v=>String(v).toLowerCase().indexOf(query)!==-1))users.push({id:id,userId:id,login:login,name:name});}
-  return {ok:true,users:users.slice(0,100)};
+function accountDirectorySheet_() {
+  // Read-only discovery: never call setup_() and never create or clear sheets here.
+  // A real account row has login in A, display name in B and stable account ID in F.
+  var ss = book_(), sheets = ss.getSheets(), best = null, bestScore = 0;
+  for (var s = 0; s < sheets.length; s++) {
+    var sh = sheets[s], last = sh.getLastRow();
+    if (last < 2) continue;
+    var rows = sh.getRange(2, 1, Math.min(last - 1, 5000), 6).getDisplayValues();
+    var score = 0;
+    for (var i = 0; i < rows.length; i++) {
+      var login = String(rows[i][0] || '').trim().toLowerCase();
+      var id = String(rows[i][5] || '').trim();
+      if (LOGIN_RE.test(login) && id && /^[A-Za-z0-9_\\-]{3,80}$/.test(id)) score++;
+    }
+    if (score > bestScore) { best = sh; bestScore = score; }
+    if (sh.getName() === AC && score > 0) return sh;
+  }
+  return bestScore > 0 ? best : null;
 }
+
+function usersSearch(query, requesterRole) {
+  query = String(query || '').trim().toLowerCase();
+  var sheet = accountDirectorySheet_();
+  if (!sheet) return { ok:false, error:'accounts_sheet_not_found', users:[] };
+  var data = sheet.getDataRange().getDisplayValues(), users = [];
+  for (var i = 1; i < data.length; i++) {
+    var r = data[i], login = String(r[0] || '').trim().toLowerCase();
+    var name = String(r[1] || login).trim(), id = String(r[5] || '').trim();
+    if (!LOGIN_RE.test(login) || (requesterRole !== 'admin' && login === 'admin')) continue;
+    if (!query || [login, name, id].some(function(v) { return String(v).toLowerCase().indexOf(query) !== -1; })) {
+      users.push({ id:id, userId:id, login:login, name:name });
+    }
+  }
+  return { ok:true, users:users.slice(0,100), sourceSheet:sheet.getName() };
+}
+
 function usersAll(requesterRole) {
-  const sheet=accSheet_(), data=sheet.getDataRange().getValues(), users=[];
-  for(let i=1;i<data.length;i++){const r=data[i],login=String(r[C.login-1]||'').trim().toLowerCase();if(!login||(requesterRole!=='admin'&&login==='admin'))continue;const name=String(r[C.name-1]||login).trim(),id=String(r[C.id-1]||'').trim();users.push({id:id,userId:id,login:login,name:name});}
-  return {ok:true,users:users.slice(0,500)};
+  var sheet = accountDirectorySheet_();
+  if (!sheet) return { ok:false, error:'accounts_sheet_not_found', users:[] };
+  var data = sheet.getDataRange().getDisplayValues(), users = [];
+  for (var i = 1; i < data.length; i++) {
+    var r = data[i], login = String(r[0] || '').trim().toLowerCase();
+    if (!LOGIN_RE.test(login) || (requesterRole !== 'admin' && login === 'admin')) continue;
+    var name = String(r[1] || login).trim(), id = String(r[5] || '').trim();
+    users.push({ id:id, userId:id, login:login, name:name });
+  }
+  return { ok:true, users:users.slice(0,500), sourceSheet:sheet.getName() };
 }
