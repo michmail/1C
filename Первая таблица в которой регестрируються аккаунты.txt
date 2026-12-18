@@ -559,12 +559,12 @@ function setup_(ss) {
 }
 
 function usersSearch(query, requesterRole) {
-  query=String(query||'').trim().toLowerCase(); const ss=book_(), sheet=ss.getSheetByName(AC)||ss.getSheets()[0], data=sheet.getDataRange().getValues(), users=[];
+  query=String(query||'').trim().toLowerCase(); const sheet=accSheet_(), data=sheet.getDataRange().getValues(), users=[];
   for(let i=1;i<data.length;i++){const r=data[i],login=String(r[C.login-1]||'').trim().toLowerCase(),name=String(r[C.name-1]||login).trim(),id=String(r[C.id-1]||'').trim();if(!login||(requesterRole!=='admin'&&login==='admin'))continue;if(!query||[login,name,id].some(v=>String(v).toLowerCase().indexOf(query)!==-1))users.push({id:id,userId:id,login:login,name:name});}
   return {ok:true,users:users.slice(0,100)};
 }
 function usersAll(requesterRole) {
-  const ss=book_(),sheet=ss.getSheetByName(AC)||ss.getSheets()[0],data=sheet.getDataRange().getValues(),users=[];
+  const sheet=accSheet_(), data=sheet.getDataRange().getValues(), users=[];
   for(let i=1;i<data.length;i++){const r=data[i],login=String(r[C.login-1]||'').trim().toLowerCase();if(!login||(requesterRole!=='admin'&&login==='admin'))continue;const name=String(r[C.name-1]||login).trim(),id=String(r[C.id-1]||'').trim();users.push({id:id,userId:id,login:login,name:name});}
   return {ok:true,users:users.slice(0,500)};
 }
