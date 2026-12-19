@@ -94,24 +94,21 @@ function setupDailyCleanup() {
 }
 
 /* ===================== ÄÐÓÇÜß ===================== */
-function friendsRequest(fromLogin, toLogin) {
-  if (!fromLogin || !toLogin) return { ok: false, error: 'bad_params' };
-  fromLogin = String(fromLogin).toLowerCase();
-  toLogin = String(toLogin).toLowerCase();
-  if (fromLogin === toLogin) return { ok: false, error: 'self' };
-
-  const sheet = getFriendsSheet();
-  const data = sheet.getDataRange().getValues();
-  for (let i = 1; i < data.length; i++) {
-    const r = data[i];
-    const f = String(r[1]).toLowerCase(), t = String(r[2]).toLowerCase();
-    if ((f === fromLogin && t === toLogin) || (f === toLogin && t === fromLogin)) {
-      return { ok: false, error: 'already_exists', status: r[3] };
+function friendsRequest(fromLogin,toLogin) {
+  if(!fromLogin||!toLogin)return{ok:false,error:'bad_params'};
+  fromLogin=String(fromLogin).trim().toLowerCase();toLogin=String(toLogin).trim().toLowerCase();
+  if(fromLogin===toLogin)return{ok:false,error:'self'};
+  const sheet=getFriendsSheet(),data=sheet.getDataRange().getValues();
+  for(let i=1;i<data.length;i++){const r=data[i],f=String(r[1]||'').toLowerCase(),t=String(r[2]||'').toLowerCase();
+    if((f===fromLogin&&t===toLogin)||(f===toLogin&&t===fromLogin)){
+      const status=String(r[3]||'');
+      if(status==='accepted')return{ok:false,error:'already_friends'};
+      if(status==='pending')return{ok:false,error:'request_pending'};
+      sheet.getRange(i+1,2,1,4).setValues([[fromLogin,toLogin,'pending',Date.now()]]);
+      return{ok:true,id:r[0],resent:true};
     }
   }
-  const id = 'f' + Date.now() + Math.random().toString(36).slice(2, 6);
-  sheet.appendRow([id, fromLogin, toLogin, 'pending', Date.now()]);
-  return { ok: true, id: id };
+  const id='f'+Date.now()+Math.random().toString(36).slice(2,6);sheet.appendRow([id,fromLogin,toLogin,'pending',Date.now()]);return{ok:true,id:id};
 }
 
 function friendsRespond(id, action, myLogin) {
@@ -220,7 +217,15 @@ function usersList() {
   return { ok: true, users: users };
 }
 
-function dmSend(fromLogin,toLogin,message){fromLogin=String(fromLogin||'').trim().toLowerCase();toLogin=String(toLogin||'').trim().toLowerCase();message=String(message||'').trim().slice(0,2000);if(!fromLogin||!toLogin||fromLogin===toLogin||!message)return{ok:false,error:'bad_params'};const id='d'+Date.now()+Math.random().toString(36).slice(2,7);getDMSheet().appendRow([id,fromLogin,toLogin,message,Date.now()]);return{ok:true,id:id};}
+function dmSend(fromLogin,toLogin,message){
+  fromLogin=String(fromLogin||'').trim().toLowerCase();toLogin=String(toLogin||'').trim().toLowerCase();message=String(message||'').trim().slice(0,2000);
+  if(!fromLogin||!toLogin||fromLogin===toLogin||!message)return{ok:false,error:'bad_params'};
+  const rel=getFriendsSheet().getDataRange().getValues();let accepted=false;
+  for(let i=1;i<rel.length;i++){const f=String(rel[i][1]||'').toLowerCase(),t=String(rel[i][2]||'').toLowerCase();if(((f===fromLogin&&t===toLogin)||(f===toLogin&&t===fromLogin))&&String(rel[i][3])==='accepted'){accepted=true;break;}}
+  if(!accepted)return{ok:false,error:'not_friends'};
+  const id='d'+Date.now()+Math.random().toString(36).slice(2,7);getDMSheet().appendRow([id,fromLogin,toLogin,message,Date.now()]);return{ok:true,id:id};
+}
+
 function dmList(myLogin,otherLogin){myLogin=String(myLogin||'').toLowerCase();otherLogin=String(otherLogin||'').toLowerCase();if(!myLogin||!otherLogin||myLogin===otherLogin)return{ok:false,messages:[]};const data=getDMSheet().getDataRange().getValues(),messages=[];for(let i=1;i<data.length;i++){const f=String(data[i][1]||'').toLowerCase(),t=String(data[i][2]||'').toLowerCase();if((f===myLogin&&t===otherLogin)||(f===otherLogin&&t===myLogin))messages.push({id:data[i][0],fromLogin:f,toLogin:t,message:data[i][3],created:data[i][4]});}return{ok:true,messages:messages.slice(-200)};}
 function dmConversations(myLogin){myLogin=String(myLogin||'').toLowerCase();if(!myLogin)return{ok:false,conversations:[]};const data=getDMSheet().getDataRange().getValues(),map={};for(let i=1;i<data.length;i++){const f=String(data[i][1]||'').toLowerCase(),t=String(data[i][2]||'').toLowerCase();if(f!==myLogin&&t!==myLogin)continue;const peer=f===myLogin?t:f,created=Number(data[i][4])||0;if(!map[peer]||created>map[peer].created)map[peer]={login:peer,lastMessage:String(data[i][3]||''),created:created};}return{ok:true,conversations:Object.keys(map).map(k=>map[k]).sort((a,b)=>b.created-a.created)};}
 
