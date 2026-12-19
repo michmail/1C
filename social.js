@@ -150,7 +150,7 @@
     }
 
     view.innerHTML =
-      '<div class="chat-wrap" style="display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap">' +
+      '<div class="chat-wrap social-chat-layout" style="display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap">' +
         '<aside class="chat-side" style="flex:0 0 200px;display:flex;flex-direction:column;gap:8px">' +
           '<a href="#/friends" class="btn pri block" style="text-decoration:none;text-align:center">👥 Друзья</a>' +
           '<a href="#/me" class="btn ghost block" style="text-decoration:none;text-align:center">👤 Профиль</a>' +
@@ -159,7 +159,7 @@
         '</aside>' +
         '<div class="chat-main" style="flex:1;min-width:260px">' +
           '<h1 class="h-lg" style="margin:0 0 12px">Чаты</h1><p class="mut sm" style="margin:-6px 0 12px">Общий чат сообщества 1С Квест</p>' +
-          '<div class="card" style="padding:0;overflow:hidden;display:flex;flex-direction:column;height:calc(100vh - 260px);min-height:360px;max-height:640px">' +
+          '<div class="card social-chat-card" style="padding:0;overflow:hidden;display:flex;flex-direction:column;height:calc(100dvh - 270px);min-height:360px;max-height:680px">' +
             '<div id="social-msgs" style="flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px;background:var(--card2)"></div>' +
             '<div style="display:flex;border-top:1px solid var(--line);background:var(--card)">' +
               '<input id="social-input" type="text" placeholder="Написать сообщение..." style="flex:1;border:none;padding:14px;font-size:14px;outline:none;font-family:inherit;background:transparent;color:var(--ink)" />' +
