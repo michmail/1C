@@ -471,7 +471,7 @@ function homeView(){
     contCard=`<div class="card edge cont"><div class="cont-h"><span class="tile">1С</span>Документ «Курс»<span class="chip done">Проведён</span></div>
       <div class="cont-b" style="align-items:flex-start"><span class="stamp slam">Проведён</span><h2>Курс пройден</h2><p class="mut">Все тесты сданы. Загляни в уроки, где не сделана практика, или потренируйся в эмуляторе.</p><a class="btn pri" href="#/sim" style="text-decoration:none">Открыть тренажёр</a></div></div>`;
   }
-  return `<div class="greet"><div><h1 class="h-lg">${hello}${nm?', '+esc(nm):''}!</h1><p>${sub}</p></div>${ringHTML(done,goal)}</div>${isAdmin()?`<div class="card" style="margin:12px 0"><div class="row between" style="gap:12px;flex-wrap:wrap"><div><b>Материалы для ИИ</b><div class="mut sm">Загрузи документ и подготовь черновик теста.</div></div>${aiUploadButton('Загрузить файл')}</div></div>`:''}
+  return `<div class="greet"><div><h1 class="h-lg">${hello}${nm?', '+esc(nm):''}!</h1><p>${sub}</p></div>${ringHTML(done,goal)}</div>${learningShortcuts()}${isAdmin()?`<div class="card" style="margin:12px 0"><div class="row between" style="gap:12px;flex-wrap:wrap"><div><b>Материалы для ИИ</b><div class="mut sm">Загрузи документ и подготовь черновик теста.</div></div>${aiUploadButton('Загрузить файл')}</div></div>`:''}
   <div class="home-grid">
     <div class="hg-cont">${contCard}</div>
     <div class="hg-side"><div class="facts">
@@ -483,10 +483,39 @@ function homeView(){
   </div>`;
 }
 
+/* ---------- личные инструменты обучения ---------- */
+function learnStore(){
+  const u=user();return 'r1c_learn_'+(u&&u.id||'guest');
+}
+function learnRead(){
+  try{return JSON.parse(localStorage.getItem(learnStore())||'{}')||{}}catch(e){return {}}
+}
+function learnWrite(v){try{localStorage.setItem(learnStore(),JSON.stringify(v));return true}catch(e){return false}}
+function lessonFav(id){const d=learnRead();return Array.isArray(d.fav)?d.fav.includes(id):false}
+function toggleLessonFav(id){
+  const d=learnRead();d.fav=Array.isArray(d.fav)?d.fav:[];
+  d.fav=d.fav.includes(id)?d.fav.filter(x=>x!==id):[...d.fav,id];
+  learnWrite(d);render({quiet:true});toast(d.fav.includes(id)?'Урок добавлен в избранное':'Урок удалён из избранного');
+}
+function saveLessonNote(id){
+  const d=learnRead();d.notes=d.notes&&typeof d.notes==='object'?d.notes:{};
+  d.notes[id]=($('#lesson-note')?.value||'').slice(0,4000);
+  learnWrite(d);toast('Заметка сохранена на этом устройстве');
+}
+function rememberLesson(id){
+  const d=learnRead();d.recent=Array.isArray(d.recent)?d.recent:[];
+  d.recent=[id,...d.recent.filter(x=>x!==id)].slice(0,5);learnWrite(d);
+}
+function learningShortcuts(){
+  const d=learnRead(),fav=(d.fav||[]).map(byId).filter(Boolean).slice(0,4),recent=(d.recent||[]).map(byId).filter(Boolean).slice(0,4);
+  const section=(name,arr,empty)=>`<div class="learn-mini"><div class="row between"><b>${name}</b><span class="mut sm">${arr.length}</span></div>${arr.length?arr.map(x=>`<a class="learn-link" href="#/lesson/${encodeURIComponent(x.l.id)}"><span>${esc(x.l.title)}</span>${ic('right')}</a>`).join(''):`<p class="mut sm">${empty}</p>`}</div>`;
+  return `<section class="learn-tools card"><div class="row between"><div><b>Мои материалы</b><p class="mut sm">Быстрый доступ к важным урокам</p></div><span class="chip">Личное</span></div><div class="learn-tools-grid">${section('Избранное',fav,'Пока нет сохранённых уроков.')}${section('Недавно открывал',recent,'Открытые уроки появятся здесь.')}</div></section>`;
+}
 /* ---------- обзор урока ---------- */
 function lessonView(id){
   const x=byId(id);if(!x)return notFound();
   const {l,u}=x;
+  if(user())rememberLesson(id);
   if(!user()){
     if(lessonPaywalled(id))return paywall('Урок «'+l.title+'» открывается по подписке. '+freeTxt()+' Чтобы оформить подписку, нужен профиль.');
     return `<a class="back" href="#/">${ic('left')}К курсу</a>
@@ -507,7 +536,9 @@ function lessonView(id){
   <div class="lh"><div class="row between" style="align-items:flex-start"><span class="chip ${st.cls}">${esc(u.title)} · ${st.label}</span>${stamp}</div>
     <h1>${esc(l.title)}</h1>
     <div class="meta"><span class="chip">${esc(l.time)}</span><span class="chip">${l.cards.length} ${plural(l.cards.length,'карточка','карточки','карточек')}</span><span class="chip">${nq} ${plural(nq,'вопрос','вопроса','вопросов')}</span></div></div>
+  <div class="row lesson-tools-actions"><button class="btn sm ${lessonFav(id)?'pri':'ghost'}" data-act="lesson-fav" data-id="${esc(id)}">${ic('star')}${lessonFav(id)?'В избранном':'В избранное'}</button><span class="mut sm">Личные инструменты</span></div>
   ${l.simple?`<div class="note" style="margin-bottom:16px">${ic('bulb')}<div><b>Простыми словами</b><p>${inl(l.simple)}</p></div></div>`:''}
+  <div class="card lesson-note-card"><div class="row between"><b>Моя заметка к уроку</b><span class="mut sm">Только на этом устройстве</span></div><textarea id="lesson-note" class="inp" rows="3" maxlength="4000" placeholder="Запиши важную мысль, вопрос или то, что нужно повторить…">${esc((learnRead().notes||{})[id]||'')}</textarea><button class="btn sm pri" data-act="lesson-note-save" data-id="${esc(id)}">Сохранить заметку</button></div>
   ${stp(p.theory?'ok':'','book','1. Теория',`Короткие карточки, термины можно нажимать.`,`<a class="btn sm ${p.theory?'':'pri'}" href="#/play/${id}/theory" style="text-decoration:none">${p.theory?'Повторить':'Начать'}</a>`)}
   ${stp((p.pass?'ok':'')+(canTest?'':' off'),'test','2. Тест',`${nq} ${plural(nq,'вопрос','вопроса','вопросов')}, нужно 80%, 3 жизни${p.best?` · лучший результат ${p.best}%`:''}`,canTest?`<a class="btn sm ${p.pass?'':'pri'}" href="#/play/${id}/test" style="text-decoration:none">${p.pass?'Пересдать':p.tries?'Ещё раз':'Пройти'}</a>`:`<span class="chip">${ic('lock')}</span>`)}
   ${stp((p.task?'ok':'')+(canTask?'':' off'),'code','3. Практика',inl(l.task.text),canTask?`<a class="btn sm ${p.task?'':'pri'}" href="#/sim/${id}" style="text-decoration:none">${p.task?'Открыть':'К заданию'}</a>`:`<span class="chip">${ic('lock')}</span>`)}
@@ -2400,6 +2431,8 @@ const segTo=(el)=>{const b=$$('button',el.parentElement);el.parentElement.style.
 const lessonHere=()=>{render({quiet:true})};
 const ACT={
   go:el=>go(el.dataset.to),
+  'lesson-fav':el=>toggleLessonFav(el.dataset.id),
+  'lesson-note-save':el=>saveLessonNote(el.dataset.id),
   authgate:el=>{UI.afterAuth=el.dataset.to||'#/';UI.authWhy=el.dataset.tab?'':'Уроки открываются после входа. Названия можно читать и так.';UI.authTab=el.dataset.tab||'in';location.hash='#/auth'},
   locked:el=>toast(lockReason(el.dataset.id)||'Этот урок пока закрыт'),
   term:el=>{
