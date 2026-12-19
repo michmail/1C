@@ -56,7 +56,9 @@ const IC={
   up:'<path d="M12 20V8M6 13l6-6 6 6M5 3h14"/>',
   gamepad:'<rect x="2.5" y="7" width="19" height="11" rx="5.5"/><path d="M8 10.5v4M6 12.5h4M16 11.5h.01M18.2 13.5h.01"/>',
   chat:'<path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H6l-3 2v-6.5A7.5 7.5 0 1 1 20 11.5Z"/><path d="M8 11h.01M12 11h.01M16 11h.01"/>',
-  bell:'<path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/>'
+  bell:'<path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/>',
+  trophy:'<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4v2a4 4 0 0 0 4 4M17 6h3v2a4 4 0 0 1-4 4"/>',
+  upload:'<path d="M12 16V4M7 9l5-5 5 5M4 16v4h16v-4"/>'
 };
 const ic=(n,cls='')=>`<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${IC[n]||''}</svg>`;
 const heartSvg='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z"/></svg>';
@@ -346,8 +348,8 @@ function go(to){
 
 /* ---------- меню: слева как во ВКонтакте на ПК, внизу как в Telegram на телефоне ---------- */
 let navSig='';
-const NAV=[{r:'home',t:'Курс',i:'route'},{r:'sim',t:'Тренажёр',i:'monitor'},{r:'games',t:'Игры',i:'gamepad'},{r:'dict',t:'Словарь',i:'book'},{r:'me',t:'Профиль',i:'user'},{r:'chat',t:'Чаты',i:'chat'},{r:'notifications',t:'Уведомления',i:'bell'}];
-const TAB_IX={home:0,lesson:0,play:0,sim:1,games:2,dict:3,me:4,auth:4,pay:4,user:4,chat:5,friends:5,notifications:6,admin:7};
+const NAV=[{r:'sim',t:'Тренажёр',i:'monitor',paid:1},{r:'games',t:'Игры',i:'gamepad',paid:1},{r:'dict',t:'Словарь',i:'book'},{r:'home',t:'Главная',i:'route'},{r:'rating',t:'Рейтинг',i:'trophy',login:1},{r:'me',t:'Профиль',i:'user'},{r:'chat',t:'Чаты',i:'chat',login:1},{r:'notifications',t:'Уведомления',i:'bell',login:1}];
+const TAB_IX={sim:0,games:1,dict:2,home:3,lesson:3,play:3,rating:4,me:5,auth:5,pay:5,user:5,chat:6,friends:6,notifications:7,admin:8};
 /* красный счётчик, как у непрочитанных в Telegram */
 function navBadge(r){
   if(!user()||r!=='games')return 0;
@@ -355,26 +357,26 @@ function navBadge(r){
 }
 function chrome(R){
   const u=user(),s=STAT(),rk=rankOf(s.xp),guest=!u;
-  const items=NAV.slice();
-  if(isAdmin())items.push({r:'admin',t:'Админ',i:'shield'});
-  const act=({home:'home',lesson:'home',play:'home',sim:'sim',games:'games',dict:'dict',me:'me',auth:'me',pay:'me',user:'me',chat:'chat',friends:'chat',notifications:'notifications',admin:'admin'})[R.name]||'home';
+  const items=NAV.filter(x=>(!x.login||!!u)&&(!x.paid||hasSub()));
+  const sideItems=items.concat(isAdmin()?[{r:'admin',t:'Админ',i:'shield'}]:[]);
+  const act=({home:'home',lesson:'home',play:'home',sim:'sim',games:'games',dict:'dict',rating:'rating',me:'me',auth:'me',pay:'me',user:'me',chat:'chat',friends:'chat',notifications:'notifications',admin:'admin'})[R.name]||'home';
   const idx=Math.max(0,items.findIndex(x=>x.r===act));
   const href=r=>r==='home'?'#/':'#/'+r;
   const cell=(x,cls)=>`<a ${cls?`class="${cls}" `:''}href="${href(x.r)}" data-r="${x.r}"><span class="ti">${ic(x.i)}<b class="bd" hidden></b><span class="lkb">${ic('lock')}</span></span><span class="tl">${x.t}</span></a>`;
-  const sig=items.map(x=>x.r).join();
+  const sig=sideItems.map(x=>x.r).join();
   const tb=$('#tabbar');
   if(sig!==navSig){navSig=sig;tb.innerHTML='<i class="tab-ind"></i>'+items.map(x=>cell(x)).join('')}
   tb.style.setProperty('--n',items.length);tb.style.setProperty('--i',idx);
   const sd=$('#side');
   if(sd.dataset.sig!==sig){
     sd.dataset.sig=sig;
-    sd.innerHTML=`<a class="brand" href="#/" style="text-decoration:none;color:inherit"><span class="tile">1С</span>Квест</a><nav class="nav-list" id="navlist"><i class="nav-ind"></i>${items.map(x=>cell(x,'nav-i')).join('')}</nav><div class="nav-sp"></div><div class="side-foot"></div>`;
+    sd.innerHTML=`<a class="brand" href="#/" style="text-decoration:none;color:inherit"><span class="tile">1С</span>Квест</a><nav class="nav-list" id="navlist"><i class="nav-ind"></i>${sideItems.map(x=>cell(x,'nav-i')).join('')}</nav><div class="nav-sp"></div><div class="side-foot"></div>`;
   }
-  $('#navlist').style.setProperty('--i',idx);
+  $('#navlist').style.setProperty('--i',Math.max(0,sideItems.findIndex(x=>x.r===act)));
   $$('a[data-r]',tb).concat($$('a[data-r]',sd)).forEach(a=>{
     const r=a.dataset.r,n=navBadge(r),bd=$('.bd',a);
     a.classList.toggle('on',r===act);
-    a.classList.toggle('lk',guest&&!GUEST_OK[r]);
+    a.classList.toggle('lk',false);
     if(bd){bd.hidden=!n;if(n)bd.textContent=n>99?'99+':n}
   });
   $('.side-foot',sd).innerHTML=
@@ -469,7 +471,7 @@ function homeView(){
     contCard=`<div class="card edge cont"><div class="cont-h"><span class="tile">1С</span>Документ «Курс»<span class="chip done">Проведён</span></div>
       <div class="cont-b" style="align-items:flex-start"><span class="stamp slam">Проведён</span><h2>Курс пройден</h2><p class="mut">Все тесты сданы. Загляни в уроки, где не сделана практика, или потренируйся в эмуляторе.</p><a class="btn pri" href="#/sim" style="text-decoration:none">Открыть тренажёр</a></div></div>`;
   }
-  return `<div class="greet"><div><h1 class="h-lg">${hello}${nm?', '+esc(nm):''}!</h1><p>${sub}</p></div>${ringHTML(done,goal)}</div>
+  return `<div class="greet"><div><h1 class="h-lg">${hello}${nm?', '+esc(nm):''}!</h1><p>${sub}</p></div>${ringHTML(done,goal)}</div>${isAdmin()?`<div class="card" style="margin:12px 0"><div class="row between" style="gap:12px;flex-wrap:wrap"><div><b>Материалы для ИИ</b><div class="mut sm">Загрузи документ и подготовь черновик теста.</div></div>${aiUploadButton('Загрузить файл')}</div></div>`:''}
   <div class="home-grid">
     <div class="hg-cont">${contCard}</div>
     <div class="hg-side"><div class="facts">
@@ -689,6 +691,7 @@ function meView(){
   <div class="card"><div class="row between"><b>${s.xp} XP</b><span class="mut sm">${rk.next?`до «${esc(rk.nextName)}» ещё ${rk.next-s.xp}`:'высший ранг'}</span></div><div class="bar" style="margin-top:10px"><i data-w="${rk.pct}"></i></div></div>
   <div class="facts" style="margin-top:0"><div class="fact"><b>${sk}</b><span>${plural(sk,'день','дня','дней')} подряд</span></div><div class="fact"><b>${LESSONS.filter(x=>getP(x.l.id).task).length}</b><span>практик</span></div><div class="fact"><b>${doneCount()}/${LESSONS.length}</b><span>уроков сдано</span></div></div>
   ${subCard()}
+  ${adm?`<div class="card"><h3>Материалы для ИИ</h3><p class="mut sm">Загрузка PDF, DOCX и TXT для подготовки учебных материалов.</p>${aiUploadButton('Загрузить документ')}</div>`:''}
   ${badgesHTML()}
   ${window.R1CSkins?R1CSkins.panel():''}
   <h2 class="sec-t" style="margin:8px 0 0">Оформление</h2>
@@ -829,7 +832,7 @@ async function authGo(btn){
 }
 
 /* ---------- админка ---------- */
-const ADM=[['over','Обзор'],['users','Пользователи'],['course','Курс'],['access','Доступ'],['logs','Журнал'],['sync','Перенос']];
+const ADM=[['over','Обзор'],['users','Пользователи'],['course','Курс'],['access','Доступ'],['logs','Журнал'],['sync','Перенос'],['materials','Материалы']];
 function admUsersHTML(){
   const q=UI.admQuery.trim().toLowerCase();
   return DB.users.filter(x=>!q||x.name.toLowerCase().includes(q)||x.login.toLowerCase().includes(q)).map(x=>{
@@ -837,8 +840,15 @@ function admUsersHTML(){
     return `<tr><td>${esc(x.name)}</td><td>${esc(x.login)}</td><td><select class="inp" style="min-height:40px;width:auto" data-chg="role" data-id="${esc(x.id)}">${['admin','teacher','student'].map(r=>`<option ${x.role===r?'selected':''}>${r}</option>`).join('')}</select></td><td>${n}</td><td>${(DB.stats[x.id]||{}).xp||0}</td><td style="white-space:nowrap"><button class="btn sm ghost" data-act="adm-xp" data-id="${esc(x.id)}">XP</button> <button class="btn sm ghost" data-act="adm-reset-user" data-id="${esc(x.id)}">Прогресс</button> <button class="btn sm ghost" data-act="adm-pw" data-id="${esc(x.id)}">Пароль</button> <button class="btn sm ghost" data-act="adm-del" data-id="${esc(x.id)}">Удалить</button></td></tr>`;
   }).join('')||'<tr><td colspan="6" class="mut">Пользователи не найдены</td></tr>';
 }
+function ratingView(){
+  if(!user())return `<div class="card"><h1>Рейтинг учеников</h1><p class="mut">Войди, чтобы увидеть рейтинг и свой прогресс.</p><a class="btn pri" href="#/auth">Войти</a></div>`;
+  const rows=DB.users.filter(x=>x.role!=='admin').map(x=>({name:x.name,login:x.login,xp:(DB.stats[x.id]||{}).xp||0,done:Object.values(DB.progress[x.id]||{}).filter(p=>p.pass).length})).sort((x,y)=>y.xp-x.xp||y.done-x.done);
+  return `<div class="stack" style="gap:14px"><div><h1 class="h-lg">Рейтинг учеников</h1><p class="mut">Соревнуйся в опыте и прохождении уроков.</p></div><div class="card"><div class="stack" style="gap:0">${rows.map((x,i)=>`<div class="row between" style="padding:12px 0;border-bottom:1px solid var(--line)"><div class="row" style="gap:12px;min-width:0"><b style="width:28px">${i+1}</b><div style="min-width:0"><b>${esc(x.name)}</b><div class="mut sm">@${esc(x.login)} · ${x.done} уроков</div></div></div><b>${x.xp} XP</b></div>`).join('')||'<div class="empty-note">Пока нет участников.</div>'}</div></div><p class="mut sm">Рейтинг учитывает только аккаунты и прогресс, доступные этому браузеру.</p></div>`;
+}
+function aiUploadButton(label){return `<button class="btn pri" type="button" data-act="ai-upload">${ic('upload')}${label||'Загрузить учебный документ'}</button>`}
 function admBody(){
   const t=UI.admTab;
+  if(t==='materials')return `<div class="card"><h2>Учебные материалы для ИИ</h2><p class="mut">Загрузи PDF, Word (.docx) или TXT через окно ИИ. Администратор сможет получить по документу черновик теста.</p>${aiUploadButton('Выбрать документ')}<p class="mut sm" style="margin-top:12px">Автоматическая публикация готовых уроков в курс пока не подключена.</p></div>`;
   if(t==='over'){
     const nq=LESSONS.reduce((a,x)=>a+x.l.test.length,0);
     const pass=Object.keys(DB.progress).reduce((a,k)=>a+Object.values(DB.progress[k]).filter(p=>p.pass).length,0);
@@ -2274,7 +2284,7 @@ function ghostOut(old,dir,tab){
     if(t.clientX-sx>70&&Math.abs(t.clientY-sy)<56){const b=$('#view .back');if(b)b.click()}
   },{passive:true});
 })();
-const TITLES={home:'Курс',lesson:'Урок',play:'Занятие',sim:'Тренажёр',games:'Игры',dict:'Словарь',me:'Профиль',user:'Профиль пользователя',chat:'Чаты',friends:'Друзья',notifications:'Уведомления',auth:'Вход',pay:'Подписка',admin:'Админ-панель'};
+const TITLES={home:'Главная',lesson:'Урок',play:'Занятие',sim:'Тренажёр',games:'Игры',dict:'Словарь',rating:'Рейтинг',me:'Профиль',user:'Профиль пользователя',chat:'Чаты',friends:'Друзья',notifications:'Уведомления',auth:'Вход',pay:'Подписка',admin:'Админ-панель'};
 function render(o={}){
   const R=UI.R=parse();
   if(!o.quiet)gameStop();
@@ -2293,6 +2303,7 @@ function render(o={}){
     location.replace('#/auth');return;
   }
   if(R.name==='admin'&&!isAdmin()){location.replace(user()?'#/me':'#/auth');return}
+  if(R.name==='rating'&&!user()){location.replace('#/auth');return}
   if(R.name!=='play')PL=null;
   if(!o.quiet)closeSheet();
   if(R.name!=='sim'){document.body.style.overflow=''}
@@ -2309,6 +2320,7 @@ function render(o={}){
     case 'dict':
       if(!o.quiet&&R.q.get('q')!==null){UI.dq=R.q.get('q');UI.dg='all'}
       html=dictView();break;
+    case 'rating':html=ratingView();break;
     case 'me':html=meView();break;
     case 'auth':html=authView();break;
     case 'admin':html=adminView();wide=true;break;
@@ -2412,6 +2424,7 @@ const ACT={
   'auth-go':el=>authGo(el),
 
   'adm-tab':el=>{UI.admTab=el.dataset.k;markOn(el);$('#admbody').innerHTML=admBody()},
+  'ai-upload':()=>{if(!isAdmin())return toast('Загрузка доступна только администратору.');const b=document.getElementById('ai-chat-file');if(b)b.click();else toast('Открой ИИ-помощник и нажми на скрепку.');},
   'adm-pw':el=>{
     const u=DB.users.find(x=>x.id===el.dataset.id);if(!u)return;
     openSheet(`<h3>Новый пароль</h3><p class="mut">Для пользователя «${esc(u.login)}».</p><div class="fld"><input class="inp" id="npw" type="text" autocomplete="off" placeholder="Не короче 6 символов"></div><div id="npwm"></div><button class="btn pri block" data-act="adm-pw-ok" data-id="${esc(u.id)}">Сохранить пароль</button>`);
