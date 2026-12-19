@@ -70,7 +70,7 @@ const calm=()=>PREF.motion==='off'||(window.matchMedia&&matchMedia('(prefers-red
 function applyPref(){
   const h=document.documentElement;
   const dark=PREF.mode==='dark'||(PREF.mode==='system'&&matchMedia('(prefers-color-scheme:dark)').matches);
-  h.dataset.mode=dark?'dark':'light'; h.dataset.acc=PREF.acc; h.dataset.paper=PREF.paper;
+  h.dataset.mode=dark?'dark':'light'; h.dataset.acc=PREF.acc; h.dataset.paper=PREF.paper; h.dataset.skin=PREF.skin||'classic';
   if(PREF.motion==='off')h.dataset.motion='off'; else delete h.dataset.motion;
   const m=$('meta[name=theme-color]'); if(m)m.content=dark?'#0E1017':'#F5F5EF';
   syncSimTheme();
@@ -727,6 +727,7 @@ function meView(){
   ${window.R1CSkins?R1CSkins.panel():''}
   <h2 class="sec-t" style="margin:8px 0 0">Оформление</h2>
   <div class="group">
+    <div class="card"><div class="lbl">Стиль интерфейса</div><p class="mut sm">Выбери оформление, не меняя привычную структуру сайта.</p><div class="skin-picks"><button class="skin-pick ${(PREF.skin||'classic')==='telegram'?'on':''}" data-act="skin" data-k="telegram"><span class="skin-preview tg-preview">✈</span><b>Telegram</b><small>Чистый и спокойный</small></button><button class="skin-pick ${PREF.skin==='vk'?'on':''}" data-act="skin" data-k="vk"><span class="skin-preview vk-preview">ᴠκ</span><b>ВКонтакте</b><small>Мягкие карточки</small></button><button class="skin-pick ${(PREF.skin||'classic')==='classic'?'on':''}" data-act="skin" data-k="classic"><span class="skin-preview cl-preview">1С</span><b>Классический</b><small>Исходный стиль</small></button></div></div>
     <div class="card"><div class="lbl">Тема</div>
       <div class="seg2" id="modeseg" style="--n:3;--i:${mi}"><i class="thumb"></i><button data-act="mode" data-k="light" class="${PREF.mode==='light'?'on':''}">Светлая</button><button data-act="mode" data-k="dark" class="${PREF.mode==='dark'?'on':''}">Тёмная</button><button data-act="mode" data-k="system" class="${PREF.mode==='system'?'on':''}">Системная</button></div>
       <div class="lbl">Акцент</div>
@@ -863,7 +864,7 @@ async function authGo(btn){
 }
 
 /* ---------- админка ---------- */
-const ADM=[['over','Обзор'],['users','Пользователи'],['course','Курс'],['access','Доступ'],['logs','Журнал'],['sync','Перенос'],['materials','Материалы']];
+const ADM=[['over','Обзор'],['analytics','Аналитика'],['users','Пользователи'],['health','Проверка курса'],['announce','Объявление'],['activity','Активность'],['tools','Инструменты'],['course','Курс'],['access','Доступ'],['logs','Журнал'],['sync','Перенос'],['materials','Материалы']];
 function admUsersHTML(){
   const q=UI.admQuery.trim().toLowerCase();
   return DB.users.filter(x=>!q||x.name.toLowerCase().includes(q)||x.login.toLowerCase().includes(q)).map(x=>{
@@ -877,8 +878,25 @@ function ratingView(){
   return `<div class="stack" style="gap:14px"><div><h1 class="h-lg">Рейтинг учеников</h1><p class="mut">Соревнуйся в опыте и прохождении уроков.</p></div><div class="card"><div class="stack" style="gap:0">${rows.map((x,i)=>`<div class="row between" style="padding:12px 0;border-bottom:1px solid var(--line)"><div class="row" style="gap:12px;min-width:0"><b style="width:28px">${i+1}</b><div style="min-width:0"><b>${esc(x.name)}</b><div class="mut sm">@${esc(x.login)} · ${x.done} уроков</div></div></div><b>${x.xp} XP</b></div>`).join('')||'<div class="empty-note">Пока нет участников.</div>'}</div></div><p class="mut sm">Рейтинг учитывает только аккаунты и прогресс, доступные этому браузеру.</p></div>`;
 }
 function aiUploadButton(label){return `<button class="btn pri" type="button" data-act="ai-upload">${ic('upload')}${label||'Загрузить учебный документ'}</button>`}
+function adminAnalytics(){
+ const total=DB.users.length,students=DB.users.filter(u=>u.role==='student').length,passed=Object.values(DB.progress).reduce((n,p)=>n+Object.values(p||{}).filter(x=>x.pass).length,0),xp=DB.users.reduce((n,u)=>n+((DB.stats[u.id]||{}).xp||0),0),todayUsers=DB.users.filter(u=>(DB.stats[u.id]||{}).last===today()).length;
+ const avg=students?Math.round(passed/students*10)/10:0;
+ return '<div class="kpis"><div class="card kpi"><b>'+total+'</b><span>Аккаунтов</span></div><div class="card kpi"><b>'+students+'</b><span>Учеников</span></div><div class="card kpi"><b>'+todayUsers+'</b><span>Активны сегодня</span></div><div class="card kpi"><b>'+passed+'</b><span>Сдано уроков</span></div><div class="card kpi"><b>'+xp+'</b><span>XP всего</span></div><div class="card kpi"><b>'+avg+'</b><span>Сдано на ученика</span></div></div><div class="card"><h3>Сводка обучения</h3><p class="mut">Среднее число успешно пройденных уроков на одного ученика: <b>'+avg+'</b>.</p><button class="btn sm pri" data-act="admin-export-progress">Экспорт статистики CSV</button></div>';
+}
+function adminCourseHealth(){
+ const issues=[],ids=new Set();LESSONS.forEach((x,i)=>{const l=x.l||x,id=l.id||x.id;if(!id)issues.push('Урок №'+(i+1)+': отсутствует ID');else if(ids.has(id))issues.push('Повторяется ID урока: '+id);else ids.add(id);if(!Array.isArray(l.test)||!l.test.length)issues.push((l.title||'Урок №'+(i+1))+': нет тестовых вопросов');if(!l.title)issues.push('Урок №'+(i+1)+': отсутствует название')});
+ return '<div class="card"><h3>Диагностика учебного курса</h3><p class="mut">Проверка структуры уроков и тестов без изменения содержимого.</p><p>Проверено уроков: <b>'+LESSONS.length+'</b></p><p>Замечаний: <b>'+issues.length+'</b></p><div class="health-list">'+(issues.length?issues.map(x=>'<div class="health-item">'+esc(x)+'</div>').join(''):'<div class="msg" style="background:var(--grn-soft);color:var(--grn)">Ошибок структуры не обнаружено.</div>')+'</div></div>';
+}
+function adminAnnouncement(){const value=(DB.config&&DB.config.announcement)||'';return '<div class="card"><h3>Объявление для пользователей</h3><p class="mut">Текст будет показан на главной странице.</p><textarea id="adm-announcement" class="inp" rows="4" maxlength="240" placeholder="Например: скоро новый курс…">'+esc(value)+'</textarea><div class="row" style="gap:8px"><button class="btn pri" data-act="announce-save">Сохранить</button><button class="btn ghost" data-act="announce-clear">Удалить</button></div><p class="mut sm">Хранится в локальной базе этого браузера.</p></div>'}
+function adminActivity(){const rows=DB.users.map(u=>({u,s:DB.stats[u.id]||{}})).sort((a,b)=>(b.s.last||'').localeCompare(a.s.last||'')).slice(0,30);return '<div class="card"><h3>Последняя активность</h3><p class="mut">До 30 аккаунтов по последней сохранённой дате активности.</p><div class="stack">'+(rows.map(({u,s})=>'<div class="row between activity-row"><span><b>'+esc(u.name)+'</b><small>@'+esc(u.login)+' · '+esc(u.role)+'</small></span><b>'+esc(s.last||'Нет данных')+'</b></div>').join('')||'Нет аккаунтов')+'</div></div>'}
+function adminTools(){return '<div class="card"><h3>Резервная копия</h3><p class="mut">Файл содержит пользовательские данные и хеши паролей — храни его в безопасном месте.</p><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn pri" data-act="admin-export-full">Скачать полную копию</button><button class="btn" data-act="admin-export-progress">Скачать статистику CSV</button></div></div><div class="card"><h3>Состояние локальных данных</h3><p>Пользователей: <b>'+DB.users.length+'</b></p><p>Записей журнала: <b>'+DB.logs.length+'</b></p></div>'}
 function admBody(){
   const t=UI.admTab;
+  if(t==='analytics')return adminAnalytics();
+  if(t==='health')return adminCourseHealth();
+  if(t==='announce')return adminAnnouncement();
+  if(t==='activity')return adminActivity();
+  if(t==='tools')return adminTools();
   if(t==='materials')return `<div class="card"><h2>Учебные материалы для ИИ</h2><p class="mut">Загрузи PDF, Word (.docx) или TXT через окно ИИ. Администратор сможет получить по документу черновик теста.</p>${aiUploadButton('Выбрать документ')}<p class="mut sm" style="margin-top:12px">Автоматическая публикация готовых уроков в курс пока не подключена.</p></div>`;
   if(t==='over'){
     const nq=LESSONS.reduce((a,x)=>a+x.l.test.length,0);
@@ -2431,6 +2449,11 @@ const segTo=(el)=>{const b=$$('button',el.parentElement);el.parentElement.style.
 const lessonHere=()=>{render({quiet:true})};
 const ACT={
   go:el=>go(el.dataset.to),
+  skin:el=>{PREF.skin=el.dataset.k;savePref();applyPref();render({quiet:true});toast('Стиль оформления изменён')},
+  'announce-save':()=>{if(!isAdmin())return;const msg=($('#adm-announcement')?.value||'').trim().slice(0,240);DB.config=DB.config||{};DB.config.announcement=msg;save();render({quiet:true});toast(msg?'Объявление сохранено':'Объявление удалено')},
+  'announce-clear':()=>{if(!isAdmin())return;DB.config=DB.config||{};DB.config.announcement='';save();render({quiet:true});toast('Объявление удалено')},
+  'admin-export-full':()=>exportDB(),
+  'admin-export-progress':()=>exportStats(),
   'lesson-fav':el=>toggleLessonFav(el.dataset.id),
   'lesson-note-save':el=>saveLessonNote(el.dataset.id),
   authgate:el=>{UI.afterAuth=el.dataset.to||'#/';UI.authWhy=el.dataset.tab?'':'Уроки открываются после входа. Названия можно читать и так.';UI.authTab=el.dataset.tab||'in';location.hash='#/auth'},
