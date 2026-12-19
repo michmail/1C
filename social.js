@@ -453,6 +453,8 @@
     }
   }
 
+  window.R1CSocialRoute = route;
+
   function pingPresence() {
     var u = getUser();
     if (!u || document.hidden) return;
@@ -469,28 +471,13 @@
 
   function init() {
     watchMenu();
-    window.addEventListener('hashchange', route);
     route();
     if (_pingTimer) clearInterval(_pingTimer);
     _pingTimer = setInterval(function () { if (getUser()) pingPresence(); }, PING_INTERVAL);
     pingPresence();pollFriendNotices();pollNotifications();if(_noticeTimer)clearInterval(_noticeTimer);_noticeTimer=setInterval(function(){pollFriendNotices();pollNotifications();},20000);
     document.addEventListener('visibilitychange',function(){if(!document.hidden){pingPresence();pollFriendNotices();}});
 
-    var view = document.getElementById('view');
-    if (view) {
-      var obs = new MutationObserver(function () {
-        var h = location.hash || '';
-        if (h.indexOf('#/chat/user/') === 0 && !document.getElementById('dm-messages') && !document.getElementById('dm-loading')) { var peer=decodeURIComponent(h.slice('#/chat/user/'.length)); renderDirectChat(peer); } else if (h === '#/chat/general' && !document.getElementById('social-msgs')) renderChatPage(); else if ((h === '#/chat' || h === '#/chat/') && !document.getElementById('dm-dialogs')) renderDialogs();
-        else if (h.indexOf('#/friends') === 0 && !document.getElementById('social-friends-list')) renderFriendsPage();
-        else if (h === '#/notifications/settings' && !document.getElementById('np-settings')) renderNotificationSettingsPage();
-        else if (h.indexOf('#/notifications') === 0 && !document.getElementById('np-items')) renderNotificationsPage();
-        else if (h.indexOf('#/user/') === 0 && !document.getElementById('social-user-add') && !document.getElementById('social-user-remove') && !document.querySelector('.ava.xl')) {
-          var login = decodeURIComponent(h.slice('#/user/'.length));
-          renderUserPage(login);
-        }
-      });
-      obs.observe(view, { childList:true });
-    }
+
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
