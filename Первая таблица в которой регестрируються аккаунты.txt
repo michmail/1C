@@ -562,6 +562,8 @@ function accountDirectorySheet_() {
   // Read-only discovery: never call setup_() and never create or clear sheets here.
   // A real account row has login in A, display name in B and stable account ID in F.
   var ss = book_(), sheets = ss.getSheets(), best = null, bestScore = 0;
+  var exact = ss.getSheetByName(AC);
+  if (exact) return exact;
   for (var s = 0; s < sheets.length; s++) {
     var sh = sheets[s], last = sh.getLastRow();
     if (last < 2) continue;
@@ -586,7 +588,7 @@ function usersSearch(query, requesterRole) {
   for (var i = 1; i < data.length; i++) {
     var r = data[i], login = String(r[0] || '').trim().toLowerCase();
     var name = String(r[1] || login).trim(), id = String(r[5] || '').trim();
-    if (!LOGIN_RE.test(login) || (requesterRole !== 'admin' && login === 'admin')) continue;
+    if (!login || login === 'логин' || (requesterRole !== 'admin' && ['admin','administrator','администратор','админ'].indexOf(login) !== -1)) continue;
     if (!query || [login, name, id].some(function(v) { return String(v).toLowerCase().indexOf(query) !== -1; })) {
       users.push({ id:id, userId:id, login:login, name:name });
     }
@@ -600,7 +602,7 @@ function usersAll(requesterRole) {
   var data = sheet.getDataRange().getDisplayValues(), users = [];
   for (var i = 1; i < data.length; i++) {
     var r = data[i], login = String(r[0] || '').trim().toLowerCase();
-    if (!LOGIN_RE.test(login) || (requesterRole !== 'admin' && login === 'admin')) continue;
+    if (!login || login === 'логин' || (requesterRole !== 'admin' && ['admin','administrator','администратор','админ'].indexOf(login) !== -1)) continue;
     var name = String(r[1] || login).trim(), id = String(r[5] || '').trim();
     users.push({ id:id, userId:id, login:login, name:name });
   }
