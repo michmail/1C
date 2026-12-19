@@ -56,7 +56,9 @@ const IC={
   up:'<path d="M12 20V8M6 13l6-6 6 6M5 3h14"/>',
   gamepad:'<rect x="2.5" y="7" width="19" height="11" rx="5.5"/><path d="M8 10.5v4M6 12.5h4M16 11.5h.01M18.2 13.5h.01"/>',
   chat:'<path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H6l-3 2v-6.5A7.5 7.5 0 1 1 20 11.5Z"/><path d="M8 11h.01M12 11h.01M16 11h.01"/>',
-  bell:'<path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/>'
+  bell:'<path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/>',
+  trophy:'<path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4v2a4 4 0 0 0 4 4M17 6h3v2a4 4 0 0 1-4 4"/>',
+  upload:'<path d="M12 16V4M7 9l5-5 5 5M4 16v4h16v-4"/>'
 };
 const ic=(n,cls='')=>`<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${IC[n]||''}</svg>`;
 const heartSvg='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z"/></svg>';
@@ -370,7 +372,7 @@ function chrome(R){
     sd.dataset.sig=sig;
     sd.innerHTML=`<a class="brand" href="#/" style="text-decoration:none;color:inherit"><span class="tile">1С</span>Квест</a><nav class="nav-list" id="navlist"><i class="nav-ind"></i>${sideItems.map(x=>cell(x,'nav-i')).join('')}</nav><div class="nav-sp"></div><div class="side-foot"></div>`;
   }
-  $('#navlist').style.setProperty('--i',idx);
+  $('#navlist').style.setProperty('--i',Math.max(0,sideItems.findIndex(x=>x.r===act)));
   $$('a[data-r]',tb).concat($$('a[data-r]',sd)).forEach(a=>{
     const r=a.dataset.r,n=navBadge(r),bd=$('.bd',a);
     a.classList.toggle('on',r===act);
