@@ -448,7 +448,7 @@ function renderDialogs(){var u=getUser(),view=document.getElementById('view');if
     callApi(SOCIAL_URL,'dm_conversations',{myLogin:u.login}).then(function(r){if(!r||!r.ok)return;(r.conversations||[]).forEach(function(c){
       var peer=String(c.login||'').toLowerCase(),stamp=String(c.created||''),key='dm:'+peer;if(!peer||peer===String(u.login).toLowerCase())return;
       if(!_notifySeen[key]){_notifySeen[key]=stamp;return;}
-      if(_notifySeen[key]!==stamp){_notifySeen[key]=stamp;addNotification('dm:'+peer+':'+stamp,'dm','Новое личное сообщение','Новое сообщение от @'+peer,'#/chat/user/'+encodeURIComponent(peer),peer);}
+      if(_notifySeen[key]!==stamp){_notifySeen[key]=stamp;if(String(c.lastFromLogin||'').toLowerCase()!==String(u.login).toLowerCase())addNotification('dm:'+peer+':'+stamp,'dm','Новое личное сообщение','Новое сообщение от @'+peer,'#/chat/user/'+encodeURIComponent(peer),peer);}
     });});
   }
   function renderNotificationsPage(){
