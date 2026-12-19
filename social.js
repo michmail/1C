@@ -15,6 +15,8 @@
   var _friendsCache = null;
   var _noticeTimer = null;
   var _seenRequests = {};
+  var NOTIFY_KEY='r1c_notifications_v1', NOTIFY_PREF_KEY='r1c_notification_prefs_v1';
+  var _notifySeen={}, _notifyTimer=null;
 
   function getUser() {
     try {
@@ -58,9 +60,17 @@
     }
   }
 
+  function addNotificationsMenuItem(container, cls) {
+    if(!container || container.querySelector('[data-r="notifications"]'))return;
+    var a=document.createElement('a');a.href='#/notifications';a.dataset.r='notifications';if(cls)a.className=cls;
+    a.innerHTML='<span class="ti"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/></svg><b class="bd" hidden></b></span><span class="tl">Уведомления</span>';
+    container.appendChild(a);container.style.setProperty('--n',container.querySelectorAll('a[data-r]').length);
+  }
   function injectMenu() {
     addChatMenuItem(document.getElementById('tabbar'), '');
     addChatMenuItem(document.getElementById('navlist'), 'nav-i');
+    addNotificationsMenuItem(document.getElementById('tabbar'), '');
+    addNotificationsMenuItem(document.getElementById('navlist'), 'nav-i');
   }
 
   var _menuObs = null;
@@ -413,10 +423,58 @@ function renderDirectChat(login){
 
 function renderDialogs(){var u=getUser(),view=document.getElementById('view');if(!view)return;if(!u){view.innerHTML='<div class="empty-note">Войди в профиль, чтобы открыть чаты.</div>';return;}view.innerHTML='<h1 class="h-lg">Чаты</h1><p class="mut">Личные переписки</p><div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"><a class="btn pri" href="#/friends">Найти пользователей</a><a class="btn ghost" href="#/chat/general">Общий чат</a></div><div id="dm-dialogs" class="card">Загрузка...</div>';callApi(SOCIAL_URL,'dm_conversations',{myLogin:u.login}).then(function(r){var el=document.getElementById('dm-dialogs');if(!el)return;var items=r.ok?(r.conversations||[]):[];el.innerHTML=items.map(function(c){return '<a href="#/chat/user/'+encodeURIComponent(c.login)+'" style="display:block;padding:12px;border-bottom:1px solid var(--line);color:inherit;text-decoration:none"><b>@'+escapeHtml(c.login)+'</b><div class="mut sm">'+escapeHtml(c.lastMessage||'')+'</div></a>';}).join('')||'<div class="mut" style="padding:14px">Пока нет личных переписок. Найди пользователя и нажми «Написать».</div>';});}
 
+  function readNotifyPrefs(){try{return JSON.parse(localStorage.getItem(NOTIFY_PREF_KEY)||'{}')}catch(e){return {};}}
+  function saveNotifyPrefs(p){localStorage.setItem(NOTIFY_PREF_KEY,JSON.stringify(p));}
+  function readNotifications(){try{return JSON.parse(localStorage.getItem(NOTIFY_KEY)||'[]')}catch(e){return [];}}
+  function saveNotifications(items){localStorage.setItem(NOTIFY_KEY,JSON.stringify(items.slice(0,100)));}
+  function addNotification(id,type,title,body,href,peer){
+    var prefs=readNotifyPrefs();if(prefs.enabled===false)return;
+    if(type==='friend'&&prefs.friends===false)return;
+    if(type==='general'&&prefs.general===false)return;
+    if(type==='dm'&&(prefs.dm===false||(prefs.mutedChats||{})[String(peer||'').toLowerCase()]))return;
+    var items=readNotifications();if(items.some(function(n){return n.id===id;}))return;
+    items.unshift({id:id,type:type,title:title,body:body,href:href,created:Date.now(),read:false});saveNotifications(items);
+    var badge=document.querySelector('[data-r="notifications"] .bd');if(badge){badge.hidden=false;badge.textContent=String(items.filter(function(n){return !n.read;}).length);}
+  }
+  function pollNotifications(){
+    var u=getUser();if(!u)return;
+    callApi(SOCIAL_URL,'friends_list',{myLogin:u.login}).then(function(r){if(r&&r.ok)(r.incoming||[]).forEach(function(x){addNotification('friend:'+x.id,'friend','Запрос в друзья','@'+x.from+' хочет добавить вас в друзья.','#/friends');});});
+    callApi(SOCIAL_URL,'chat_list',{}).then(function(r){
+      if(!r||!r.ok)return;var items=r.messages||[];
+      if(!_notifySeen.generalReady){_notifySeen.generalReady=true;_notifySeen.general=items.length?String(items[items.length-1].id):'';return;}
+      items.forEach(function(m){if(String(m.login).toLowerCase()!==String(u.login).toLowerCase()&&String(m.id)!==_notifySeen.general)addNotification('general:'+m.id,'general','Новое сообщение в общем чате',(m.name||m.login)+': '+m.message,'#/chat/general');});
+      if(items.length)_notifySeen.general=String(items[items.length-1].id);
+    });
+    callApi(SOCIAL_URL,'dm_conversations',{myLogin:u.login}).then(function(r){if(!r||!r.ok)return;(r.conversations||[]).forEach(function(c){
+      var peer=String(c.login||'').toLowerCase(),stamp=String(c.created||''),key='dm:'+peer;if(!peer||peer===String(u.login).toLowerCase())return;
+      if(!_notifySeen[key]){_notifySeen[key]=stamp;return;}
+      if(_notifySeen[key]!==stamp){_notifySeen[key]=stamp;addNotification('dm:'+peer+':'+stamp,'dm','Новое личное сообщение','Новое сообщение от @'+peer,'#/chat/user/'+encodeURIComponent(peer),peer);}
+    });});
+  }
+  function renderNotificationsPage(){
+    var view=document.getElementById('view'),u=getUser();if(!view)return;
+    if(!u){view.innerHTML='<div class="empty-note">Войдите, чтобы просматривать уведомления.</div>';return;}
+    var p=readNotifyPrefs(),items=readNotifications();
+    view.innerHTML='<a class="back" href="#/chat">← К чатам</a><h1 class="h-lg">Уведомления</h1>'+
+      '<section class="card" style="margin:14px 0;padding:16px"><h3 style="margin:0 0 12px">Настройки уведомлений</h3>'+
+      '<label style="display:flex;justify-content:space-between;padding:8px 0">Все уведомления <input type="checkbox" id="np-enabled" '+(p.enabled===false?'':'checked')+'></label>'+
+      '<label style="display:flex;justify-content:space-between;padding:8px 0">Заявки в друзья <input type="checkbox" id="np-friends" '+(p.friends===false?'':'checked')+'></label>'+
+      '<label style="display:flex;justify-content:space-between;padding:8px 0">Общий чат <input type="checkbox" id="np-general" '+(p.general===false?'':'checked')+'></label>'+
+      '<label style="display:flex;justify-content:space-between;padding:8px 0">Личные сообщения <input type="checkbox" id="np-dm" '+(p.dm===false?'':'checked')+'></label></section>'+
+      '<section class="card" style="padding:16px"><h3 style="margin:0 0 10px">Отключить уведомления отдельного чата</h3><div id="np-chat-list" class="mut">Загрузка списка переписок…</div></section>'+
+      '<h2 style="margin:20px 0 10px">Последние уведомления</h2><div id="np-items"></div>';
+    ['enabled','friends','general','dm'].forEach(function(k){var el=document.getElementById('np-'+k);if(el)el.addEventListener('change',function(){var x=readNotifyPrefs();x[k]=el.checked;saveNotifyPrefs(x);});});
+    callApi(SOCIAL_URL,'dm_conversations',{myLogin:u.login}).then(function(r){var box=document.getElementById('np-chat-list');if(!box)return;var cs=r&&r.conversations||[];box.innerHTML=cs.map(function(c){var peer=String(c.login||'').toLowerCase(),muted=(p.mutedChats||{})[peer];return '<label style="display:flex;justify-content:space-between;padding:8px 0;border-top:1px solid var(--line)">@'+escapeHtml(peer)+' <input type="checkbox" data-mute-chat="'+escapeHtml(peer)+'" '+(muted?'':'checked')+'></label>';}).join('')||'Пока нет личных переписок.';box.querySelectorAll('[data-mute-chat]').forEach(function(el){el.addEventListener('change',function(){var x=readNotifyPrefs();x.mutedChats=x.mutedChats||{};if(el.checked)delete x.mutedChats[el.dataset.muteChat];else x.mutedChats[el.dataset.muteChat]=true;saveNotifyPrefs(x);});});});
+    var list=document.getElementById('np-items');list.innerHTML=items.map(function(n){return '<a href="'+escapeHtml(n.href||'#/chat')+'" data-notice="'+escapeHtml(n.id)+'" style="display:block;padding:12px;margin:8px 0;border:1px solid var(--line);border-radius:12px;color:var(--ink);text-decoration:none;background:var(--card)"><b>'+escapeHtml(n.title)+'</b><div class="mut sm">'+escapeHtml(n.body)+'</div></a>';}).join('')||'<div class="empty-note">Уведомлений пока нет.</div>';
+    items.forEach(function(n){n.read=true;});saveNotifications(items);
+    var badge=document.querySelector('[data-r="notifications"] .bd');if(badge)badge.hidden=true;
+  }
+
   function route() {
     var h = location.hash || '';
     if (h.indexOf('#/chat/user/') === 0) { var peer=decodeURIComponent(h.slice('#/chat/user/'.length)); setTimeout(function(){renderDirectChat(peer);},50); } else if (h === '#/chat/general') setTimeout(renderChatPage,50); else if (h === '#/chat' || h === '#/chat/') setTimeout(renderDialogs,50);
     else if (h.indexOf('#/friends') === 0) setTimeout(renderFriendsPage, 50);
+    else if (h.indexOf('#/notifications') === 0) setTimeout(renderNotificationsPage,50);
     else if (h.indexOf('#/user/') === 0) {
       var login = decodeURIComponent(h.slice('#/user/'.length));
       setTimeout(function () { renderUserPage(login); }, 50);
@@ -443,7 +501,7 @@ function renderDialogs(){var u=getUser(),view=document.getElementById('view');if
     route();
     if (_pingTimer) clearInterval(_pingTimer);
     _pingTimer = setInterval(function () { if (getUser()) pingPresence(); }, PING_INTERVAL);
-    pingPresence();pollFriendNotices();if(_noticeTimer)clearInterval(_noticeTimer);_noticeTimer=setInterval(pollFriendNotices,20000);
+    pingPresence();pollFriendNotices();pollNotifications();if(_noticeTimer)clearInterval(_noticeTimer);_noticeTimer=setInterval(function(){pollFriendNotices();pollNotifications();},20000);
     document.addEventListener('visibilitychange',function(){if(!document.hidden){pingPresence();pollFriendNotices();}});
 
     var view = document.getElementById('view');
@@ -452,6 +510,7 @@ function renderDialogs(){var u=getUser(),view=document.getElementById('view');if
         var h = location.hash || '';
         if (h.indexOf('#/chat/user/') === 0 && !document.getElementById('dm-messages')) { var peer=decodeURIComponent(h.slice('#/chat/user/'.length)); renderDirectChat(peer); } else if (h === '#/chat/general' && !document.getElementById('social-msgs')) renderChatPage(); else if ((h === '#/chat' || h === '#/chat/') && !document.getElementById('dm-dialogs')) renderDialogs();
         else if (h.indexOf('#/friends') === 0 && !document.getElementById('social-friends-list')) renderFriendsPage();
+        else if (h.indexOf('#/notifications') === 0 && !document.getElementById('np-items')) renderNotificationsPage();
         else if (h.indexOf('#/user/') === 0 && !document.getElementById('social-user-add') && !document.getElementById('social-user-remove') && !document.querySelector('.ava.xl')) {
           var login = decodeURIComponent(h.slice('#/user/'.length));
           renderUserPage(login);
