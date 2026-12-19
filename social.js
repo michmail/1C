@@ -6,7 +6,7 @@
   'use strict';
 
  var ACCOUNTS_API_KEY = 'r1c-d6fe0f4a8086aa91';
-  var ACCOUNTS_URL = 'https://script.google.com/macros/s/AKfycbwK6gx5jCSQWvhxU3LIszhYwM47wCdQpy42I4nKXMarMzVc65smJ3_x9tnFoTSFYpuv/exec';
+  var ACCOUNTS_URL = 'https://script.google.com/macros/s/AKfycbxJ1m-fg7vFRH0Fpy9sYOHfYBtiQnv52OaQi3o5wHocrujcLD4p7ICrfI04AuukM9dW/exec';
   var SOCIAL_URL = 'https://script.google.com/macros/s/AKfycbwgbIc51kU7FtLMj5tjBkipxWXTDXeXqJurk8LAvYynTUSsGBv83jbc3WvhHQzLVu1M9w/exec';
   var PING_INTERVAL = 30000;
   var CHAT_REFRESH = 8000;
