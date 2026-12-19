@@ -383,10 +383,14 @@
               '<div style="flex:1">' +
                 '<h1 style="margin:0">' + escapeHtml(info.name || info.login) + '</h1>' +
                 '<div class="mut sm" style="margin-top:4px">@' + escapeHtml(info.login) + '</div>' +
+                '<div class="mut sm" style="margin-top:4px">ID: ' + escapeHtml(info.id || 'не указан') + '</div>' +
+                '<div class="mut sm" style="margin-top:4px">' + escapeHtml(info.bio || 'Пользователь пока ничего не рассказал о себе.') + '</div>' +
+                '<div class="mut sm" style="margin-top:4px">На сайте с: ' + escapeHtml(info.created || 'дата не указана') + '</div>' +
+                '<div class="mut sm" style="margin-top:4px">Опыт: ' + escapeHtml(info.xp || 0) + ' XP · Уроков пройдено: ' + escapeHtml(info.lessons || 0) + '</div>' +
                 '<div class="mut sm" style="margin-top:6px;color:' + (info.online ? '#2e7d32' : '#999') + '">' + (info.online ? '● онлайн' : '○ офлайн') + '</div>' +
               '</div>' +
             '</div>' +
-            '<div style="margin-top:16px;display:flex;gap:8px">' + actionBtn + (isFriend ? '<a class="btn pri" href="#/chat/user/' + encodeURIComponent(login) + '" style="text-decoration:none">Написать сообщение</a>' : '') + '</div>';
+            '<div style="margin-top:16px;display:flex;gap:8px;flex-wrap:wrap">' + actionBtn + (isFriend ? '<a class="btn pri" href="#/chat/user/' + encodeURIComponent(login) + '" style="text-decoration:none">Написать сообщение</a>' : '') + (isMe ? '<a class="btn ghost" href="#/notifications/settings" style="text-decoration:none">⚙ Настройки уведомлений</a>' : '') + '</div>';
 
           var addBtn = document.getElementById('social-user-add');
           if (addBtn) addBtn.addEventListener('click', function () {
@@ -409,16 +413,28 @@ function renderDirectChat(login){
   var view=document.getElementById('view'),u=getUser();if(!view)return;
   if(!u){view.innerHTML='<div class="empty-note">Войди в профиль, чтобы открыть переписку.</div>';return;}
   login=String(login||'').toLowerCase();
-  callApi(SOCIAL_URL,'friends_list',{myLogin:u.login}).then(function(fr){
-    var ok=fr.ok&&(fr.friends||[]).some(function(f){return String(f.login).toLowerCase()===login;});
+  if(!login||login===String(u.login).toLowerCase()){view.innerHTML='<div class="empty-note">Неверный адрес переписки.</div>';return;}
+  if(_chatTimer){clearInterval(_chatTimer);_chatTimer=null;}
+  // Place a stable marker immediately: MutationObserver must not launch duplicate requests while GAS responds.
+  view.innerHTML='<div id="dm-loading" class="card" style="padding:18px"><a class="back" href="#/chat">← К чатам</a><h1 class="h-lg">Чат с @'+escapeHtml(login)+'</h1><p class="mut">Подключаем переписку…</p><div id="dm-load-status" class="mut">Проверяем дружбу и загружаем сообщения.</div></div>';
+  var generation=Date.now(),finished=false;
+  Promise.all([
+    callApi(SOCIAL_URL,'friends_list',{myLogin:u.login}),
+    callApi(SOCIAL_URL,'dm_list',{myLogin:u.login,otherLogin:login})
+  ]).then(function(results){
+    if(finished||location.hash!=='#/chat/user/'+encodeURIComponent(login))return;
+    var fr=results[0],messages=results[1];
+    var ok=fr&&fr.ok&&(fr.friends||[]).some(function(f){return String(f.login).toLowerCase()===login;});
     if(!ok){view.innerHTML='<div class="empty-note">Личные сообщения доступны только после принятия заявки в друзья.</div><a class="btn ghost" href="#/user/'+encodeURIComponent(login)+'">Открыть профиль</a>';return;}
     view.innerHTML='<a class="back" href="#/chat">← К чатам</a><h1 class="h-lg">Чат с @'+escapeHtml(login)+'</h1><div id="dm-messages" class="card" style="height:55vh;min-height:300px;overflow:auto;display:flex;flex-direction:column;gap:9px;padding:14px"></div><div class="card" style="display:flex;gap:8px;margin-top:10px"><input id="dm-input" class="inp" style="flex:1" placeholder="Написать сообщение..."><button id="dm-send" class="btn pri">Отправить</button></div>';
     var box=document.getElementById('dm-messages'),input=document.getElementById('dm-input'),send=document.getElementById('dm-send');
-    function refresh(){callApi(SOCIAL_URL,'dm_list',{myLogin:u.login,otherLogin:login}).then(function(r){if(!box)return;if(!r.ok){box.innerHTML='<div class="mut">Не удалось загрузить переписку.</div>';return;}box.innerHTML=(r.messages||[]).map(function(m){var own=String(m.fromLogin).toLowerCase()===String(u.login).toLowerCase();return '<div style="align-self:'+(own?'flex-end':'flex-start')+';max-width:85%;padding:9px 12px;border-radius:12px;background:'+(own?'var(--acc)':'var(--card2)')+';color:'+(own?'var(--acc-ink)':'var(--ink)')+'"><div style="font-size:11px;opacity:.65">'+(own?'Вы':escapeHtml(login))+'</div>'+escapeHtml(m.message)+'</div>';}).join('')||'<div class="mut sm" style="text-align:center">Сообщений пока нет.</div>';box.scrollTop=box.scrollHeight;});}
-    function submit(){var message=input.value.trim();if(!message)return;send.disabled=true;callApi(SOCIAL_URL,'dm_send',{fromLogin:u.login,toLogin:login,message:message}).then(function(r){send.disabled=false;if(r.ok){input.value='';refresh();}else alert('Сообщение не отправлено: '+(r.error||'ошибка'));});}
-    send.addEventListener('click',submit);input.addEventListener('keydown',function(e){if(e.key==='Enter')submit();});refresh();
-    if(_chatTimer)clearInterval(_chatTimer);_chatTimer=setInterval(function(){if((location.hash||'').indexOf('#/chat/user/')===0&&document.getElementById('dm-messages'))refresh();else{clearInterval(_chatTimer);_chatTimer=null;}},CHAT_REFRESH);
-  });
+    function paint(r){if(!box||!r)return;if(!r.ok){box.innerHTML='<div class="mut">Не удалось загрузить сообщения. <button id="dm-retry" class="btn ghost">Повторить</button></div>';var retry=document.getElementById('dm-retry');if(retry)retry.onclick=refresh;return;}box.innerHTML=(r.messages||[]).map(function(m){var own=String(m.fromLogin).toLowerCase()===String(u.login).toLowerCase();return '<div style="align-self:'+(own?'flex-end':'flex-start')+';max-width:85%;padding:9px 12px;border-radius:12px;background:'+(own?'var(--acc)':'var(--card2)')+';color:'+(own?'var(--acc-ink)':'var(--ink)')+'"><div style="font-size:11px;opacity:.65">'+(own?'Вы':escapeHtml(login))+'</div>'+escapeHtml(m.message)+'</div>';}).join('')||'<div class="mut sm" style="text-align:center">Сообщений пока нет.</div>';box.scrollTop=box.scrollHeight;}
+    function refresh(){callApi(SOCIAL_URL,'dm_list',{myLogin:u.login,otherLogin:login}).then(paint);}
+    paint(messages);
+    function submit(){var message=input.value.trim();if(!message)return;send.disabled=true;callApi(SOCIAL_URL,'dm_send',{fromLogin:u.login,toLogin:login,message:message}).then(function(r){send.disabled=false;if(r&&r.ok){input.value='';refresh();}else alert('Сообщение не отправлено: '+((r&&r.error)||'ошибка'));});}
+    send.addEventListener('click',submit);input.addEventListener('keydown',function(e){if(e.key==='Enter')submit();});
+    _chatTimer=setInterval(function(){if(location.hash==='#/chat/user/'+encodeURIComponent(login)&&document.getElementById('dm-messages'))refresh();else{clearInterval(_chatTimer);_chatTimer=null;}},CHAT_REFRESH);
+  }).catch(function(){var st=document.getElementById('dm-load-status');if(st)st.textContent='Не удалось подключиться. Обновите страницу или попробуйте ещё раз.';});
 }
 
 function renderDialogs(){var u=getUser(),view=document.getElementById('view');if(!view)return;if(!u){view.innerHTML='<div class="empty-note">Войди в профиль, чтобы открыть чаты.</div>';return;}view.innerHTML='<h1 class="h-lg">Чаты</h1><p class="mut">Личные переписки</p><div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"><a class="btn pri" href="#/friends">Найти пользователей</a><a class="btn ghost" href="#/chat/general">Общий чат</a></div><div id="dm-dialogs" class="card">Загрузка...</div>';callApi(SOCIAL_URL,'dm_conversations',{myLogin:u.login}).then(function(r){var el=document.getElementById('dm-dialogs');if(!el)return;var items=r.ok?(r.conversations||[]):[];el.innerHTML=items.map(function(c){return '<a href="#/chat/user/'+encodeURIComponent(c.login)+'" style="display:block;padding:12px;border-bottom:1px solid var(--line);color:inherit;text-decoration:none"><b>@'+escapeHtml(c.login)+'</b><div class="mut sm">'+escapeHtml(c.lastMessage||'')+'</div></a>';}).join('')||'<div class="mut" style="padding:14px">Пока нет личных переписок. Найди пользователя и нажми «Написать».</div>';});}
@@ -451,12 +467,21 @@ function renderDialogs(){var u=getUser(),view=document.getElementById('view');if
       if(_notifySeen[key]!==stamp){_notifySeen[key]=stamp;if(String(c.lastFromLogin||'').toLowerCase()!==String(u.login).toLowerCase())addNotification('dm:'+peer+':'+stamp,'dm','Новое личное сообщение','Новое сообщение от @'+peer,'#/chat/user/'+encodeURIComponent(peer),peer);}
     });});
   }
+  function renderNotificationSettingsPage(){
+    var view=document.getElementById('view');if(!view)return;var p=readNotifyPrefs();
+    view.innerHTML='<a class="back" href="#/notifications">← К уведомлениям</a><h1 class="h-lg">Настройки уведомлений</h1><section id="np-settings" class="card" style="padding:16px">'+
+    '<label style="display:flex;justify-content:space-between;padding:10px 0">Все уведомления <input type="checkbox" id="np-enabled" '+(p.enabled===false?'':'checked')+'></label>'+
+    '<label style="display:flex;justify-content:space-between;padding:10px 0">Заявки в друзья <input type="checkbox" id="np-friends" '+(p.friends===false?'':'checked')+'></label>'+
+    '<label style="display:flex;justify-content:space-between;padding:10px 0">Общий чат <input type="checkbox" id="np-general" '+(p.general===false?'':'checked')+'></label>'+
+    '<label style="display:flex;justify-content:space-between;padding:10px 0">Личные сообщения <input type="checkbox" id="np-dm" '+(p.dm===false?'':'checked')+'></label><div class="mut sm">Настройки сохраняются отдельно на этом устройстве.</div></section>';
+  }
+
   function renderNotificationsPage(){
     var view=document.getElementById('view'),u=getUser();if(!view)return;
     if(!u){view.innerHTML='<div class="empty-note">Войдите, чтобы просматривать уведомления.</div>';return;}
     var p=readNotifyPrefs(),items=readNotifications();
-    view.innerHTML='<a class="back" href="#/chat">← К чатам</a><h1 class="h-lg">Уведомления</h1>'+
-      '<section class="card" style="margin:14px 0;padding:16px"><h3 style="margin:0 0 12px">Настройки уведомлений</h3>'+
+    view.innerHTML='<div style="display:flex;align-items:center;justify-content:space-between"><h1 class="h-lg">Уведомления</h1><a href="#/notifications/settings" aria-label="Настройки уведомлений" title="Настройки уведомлений" style="font-size:22px;text-decoration:none;padding:8px">⚙</a></div>'+
+      '<section class="card" style="margin:14px 0;padding:16px"><a href="#/notifications/settings">⚙ Настройки уведомлений</a></section>' +
       '<label style="display:flex;justify-content:space-between;padding:8px 0">Все уведомления <input type="checkbox" id="np-enabled" '+(p.enabled===false?'':'checked')+'></label>'+
       '<label style="display:flex;justify-content:space-between;padding:8px 0">Заявки в друзья <input type="checkbox" id="np-friends" '+(p.friends===false?'':'checked')+'></label>'+
       '<label style="display:flex;justify-content:space-between;padding:8px 0">Общий чат <input type="checkbox" id="np-general" '+(p.general===false?'':'checked')+'></label>'+
@@ -474,6 +499,7 @@ function renderDialogs(){var u=getUser(),view=document.getElementById('view');if
     var h = location.hash || '';
     if (h.indexOf('#/chat/user/') === 0) { var peer=decodeURIComponent(h.slice('#/chat/user/'.length)); setTimeout(function(){renderDirectChat(peer);},50); } else if (h === '#/chat/general') setTimeout(renderChatPage,50); else if (h === '#/chat' || h === '#/chat/') setTimeout(renderDialogs,50);
     else if (h.indexOf('#/friends') === 0) setTimeout(renderFriendsPage, 50);
+    else if (h === '#/notifications/settings') setTimeout(renderNotificationSettingsPage,50);
     else if (h.indexOf('#/notifications') === 0) setTimeout(renderNotificationsPage,50);
     else if (h.indexOf('#/user/') === 0) {
       var login = decodeURIComponent(h.slice('#/user/'.length));
@@ -508,8 +534,9 @@ function renderDialogs(){var u=getUser(),view=document.getElementById('view');if
     if (view) {
       var obs = new MutationObserver(function () {
         var h = location.hash || '';
-        if (h.indexOf('#/chat/user/') === 0 && !document.getElementById('dm-messages')) { var peer=decodeURIComponent(h.slice('#/chat/user/'.length)); renderDirectChat(peer); } else if (h === '#/chat/general' && !document.getElementById('social-msgs')) renderChatPage(); else if ((h === '#/chat' || h === '#/chat/') && !document.getElementById('dm-dialogs')) renderDialogs();
+        if (h.indexOf('#/chat/user/') === 0 && !document.getElementById('dm-messages') && !document.getElementById('dm-loading')) { var peer=decodeURIComponent(h.slice('#/chat/user/'.length)); renderDirectChat(peer); } else if (h === '#/chat/general' && !document.getElementById('social-msgs')) renderChatPage(); else if ((h === '#/chat' || h === '#/chat/') && !document.getElementById('dm-dialogs')) renderDialogs();
         else if (h.indexOf('#/friends') === 0 && !document.getElementById('social-friends-list')) renderFriendsPage();
+        else if (h === '#/notifications/settings' && !document.getElementById('np-settings')) renderNotificationSettingsPage();
         else if (h.indexOf('#/notifications') === 0 && !document.getElementById('np-items')) renderNotificationsPage();
         else if (h.indexOf('#/user/') === 0 && !document.getElementById('social-user-add') && !document.getElementById('social-user-remove') && !document.querySelector('.ava.xl')) {
           var login = decodeURIComponent(h.slice('#/user/'.length));

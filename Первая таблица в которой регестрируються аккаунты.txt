@@ -580,6 +580,17 @@ function accountDirectorySheet_() {
   return bestScore > 0 ? best : null;
 }
 
+function userStatsByLogin_(login) {
+  try {
+    var ss=book_(), sh=ss.getSheetByName(US);
+    if(!sh)return {xp:0,lessons:0};
+    var data=sh.getDataRange().getDisplayValues(), key=String(login||'').toLowerCase();
+    for(var i=1;i<data.length;i++) if(String(data[i][0]||'').trim().toLowerCase()===key)
+      return {xp:Number(data[i][9])||0,lessons:Number(data[i][10])||0};
+  } catch(e) {}
+  return {xp:0,lessons:0};
+}
+
 function usersSearch(query, requesterRole) {
   query = String(query || '').trim().toLowerCase();
   var sheet = accountDirectorySheet_();
@@ -590,7 +601,8 @@ function usersSearch(query, requesterRole) {
     var name = String(r[1] || login).trim(), id = String(r[5] || '').trim();
     if (!login || login === 'логин' || (requesterRole !== 'admin' && ['admin','administrator','администратор','админ'].indexOf(login) !== -1)) continue;
     if (!query || [login, name, id].some(function(v) { return String(v).toLowerCase().indexOf(query) !== -1; })) {
-      users.push({ id:id, userId:id, login:login, name:name });
+      var stats = userStatsByLogin_(login);
+      users.push({ id:id, userId:id, login:login, name:name, created:String(r[2] || ''), bio:String(r[13] || ''), xp:stats.xp, lessons:stats.lessons });
     }
   }
   return { ok:true, users:users.slice(0,100), sourceSheet:sheet.getName() };
@@ -604,7 +616,8 @@ function usersAll(requesterRole) {
     var r = data[i], login = String(r[0] || '').trim().toLowerCase();
     if (!login || login === 'логин' || (requesterRole !== 'admin' && ['admin','administrator','администратор','админ'].indexOf(login) !== -1)) continue;
     var name = String(r[1] || login).trim(), id = String(r[5] || '').trim();
-    users.push({ id:id, userId:id, login:login, name:name });
+    var stats = userStatsByLogin_(login);
+    users.push({ id:id, userId:id, login:login, name:name, created:String(r[2] || ''), bio:String(r[13] || ''), xp:stats.xp, lessons:stats.lessons });
   }
   return { ok:true, users:users.slice(0,500), sourceSheet:sheet.getName() };
 }
