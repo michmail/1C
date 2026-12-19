@@ -390,7 +390,7 @@
                 '<div class="mut sm" style="margin-top:6px;color:' + (info.online ? '#2e7d32' : '#999') + '">' + (info.online ? '● онлайн' : '○ офлайн') + '</div>' +
               '</div>' +
             '</div>' +
-            '<div style="margin-top:16px;display:flex;gap:8px">' + actionBtn + (isFriend ? '<a class="btn pri" href="#/chat/user/' + encodeURIComponent(login) + '" style="text-decoration:none">Написать сообщение</a>' : '') + '</div>';
+            '<div style="margin-top:16px;display:flex;gap:8px;flex-wrap:wrap">' + actionBtn + (isFriend ? '<a class="btn pri" href="#/chat/user/' + encodeURIComponent(login) + '" style="text-decoration:none">Написать сообщение</a>' : '') + (isMe ? '<a class="btn ghost" href="#/notifications/settings" style="text-decoration:none">⚙ Настройки уведомлений</a>' : '') + '</div>';
 
           var addBtn = document.getElementById('social-user-add');
           if (addBtn) addBtn.addEventListener('click', function () {
