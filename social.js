@@ -30,13 +30,15 @@
     var body = Object.assign({ a: action }, data);
     // Ключ нужен только первой таблице аккаунтов; социальные действия идут во вторую таблицу.
     if (url === ACCOUNTS_URL) body.key = ACCOUNTS_API_KEY;
+    var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var timeout = controller ? setTimeout(function(){controller.abort();},12000) : null;
     return fetch(url, {
-      method: 'POST',
+      method: 'POST', signal: controller ? controller.signal : undefined,
       headers: { 'Content-Type': 'text/plain;charset=UTF-8' },
       body: JSON.stringify(body)
-    }).then(function (r) { return r.text(); })
+    }).then(function (r) { if(timeout)clearTimeout(timeout); return r.text(); })
       .then(function (t) { try { var out = JSON.parse(t); if (url === SOCIAL_URL && out && out.error === 'key') return { ok:false, error:'social_endpoint_is_accounts_api' }; return out; } catch (e) { return { ok:false, error:'net' }; } })
-      .catch(function () { return { ok:false, error:'net' }; });
+      .catch(function () { if(timeout)clearTimeout(timeout); return { ok:false, error:'net' }; });
   }
 
   function escapeHtml(s) {
@@ -341,103 +343,33 @@
   }
 
   /* ---------- профиль пользователя ---------- */
+  var _profileRequest=0;
   function renderUserPage(login) {
-    var view = document.getElementById('view');
-    if (!view) return;
-    var u = getUser();
-    if (!u) {
-      view.innerHTML = '<div class="empty-note">Войди в профиль.<br><br><a class="btn pri" href="#/auth">Войти</a></div>';
-      return;
-    }
-    login = (login || '').toLowerCase();
-    view.innerHTML = '<div class="empty-note">Загрузка профиля...</div>';
-
-    callApi(ACCOUNTS_URL, 'users_search', { query:login, requesterRole:u.role }).then(function (sr) {
-      var found = sr.ok ? (sr.users || []) : [];
-      var info = found.find(function (x) { return x.login.toLowerCase() === login; });
-      if (!info) {
-        view.innerHTML = '<div class="empty-note">Пользователь не найден.<br><br><a class="btn pri" href="#/friends">К друзьям</a></div>';
-        return;
-      }
-      callApi(SOCIAL_URL, 'presence_list', { logins:[login] }).then(function (pr) {
-        var isOn = pr.ok && (pr.online || []).some(function (o) { return o.login.toLowerCase() === login; });
-        info.online = isOn;
-        var isMe = login === u.login.toLowerCase();
-
-        callApi(SOCIAL_URL, 'friends_list', { myLogin:u.login }).then(function (fr) {
-          var isFriend = (fr.friends || []).some(function (f) { return f.login === login; });
-          var isPendingOut = (fr.outgoing || []).some(function (f) { return f.to === login; });
-          var isPendingIn = (fr.incoming || []).some(function (f) { return f.from === login; });
-
-          var actionBtn = '';
-          if (isMe) actionBtn = '<span class="mut">Это вы</span>';
-          else if (isFriend) actionBtn = '<button class="btn pri" id="social-user-remove">Удалить из друзей</button>';
-          else if (isPendingOut) actionBtn = '<span class="mut">Заявка отправлена</span>';
-          else if (isPendingIn) actionBtn = '<span class="mut">Входящая заявка — открой раздел друзей, чтобы принять</span>';
-          else actionBtn = '<button class="btn pri" id="social-user-add">Добавить в друзья</button>';
-
-          view.innerHTML =
-            '<a class="back" href="#/friends">← К друзьям</a>' +
-            '<div class="card edge" style="display:flex;gap:16px;align-items:center">' +
-              '<div class="ava xl" style="--av:#FFD800;font-size:48px">' + escapeHtml((info.name || info.login).charAt(0).toUpperCase()) + '</div>' +
-              '<div style="flex:1">' +
-                '<h1 style="margin:0">' + escapeHtml(info.name || info.login) + '</h1>' +
-                '<div class="mut sm" style="margin-top:4px">@' + escapeHtml(info.login) + '</div>' +
-                '<div class="mut sm" style="margin-top:4px">ID: ' + escapeHtml(info.id || 'не указан') + '</div>' +
-                '<div class="mut sm" style="margin-top:4px">' + escapeHtml(info.bio || 'Пользователь пока ничего не рассказал о себе.') + '</div>' +
-                '<div class="mut sm" style="margin-top:4px">На сайте с: ' + escapeHtml(info.created || 'дата не указана') + '</div>' +
-                '<div class="mut sm" style="margin-top:4px">Опыт: ' + escapeHtml(info.xp || 0) + ' XP · Уроков пройдено: ' + escapeHtml(info.lessons || 0) + '</div>' +
-                '<div class="mut sm" style="margin-top:6px;color:' + (info.online ? '#2e7d32' : '#999') + '">' + (info.online ? '● онлайн' : '○ офлайн') + '</div>' +
-              '</div>' +
-            '</div>' +
-            '<div style="margin-top:16px;display:flex;gap:8px;flex-wrap:wrap">' + actionBtn + (isFriend ? '<a class="btn pri" href="#/chat/user/' + encodeURIComponent(login) + '" style="text-decoration:none">Написать сообщение</a>' : '') + (isMe ? '<a class="btn ghost" href="#/notifications/settings" style="text-decoration:none">⚙ Настройки уведомлений</a>' : '') + '</div>';
-
-          var addBtn = document.getElementById('social-user-add');
-          if (addBtn) addBtn.addEventListener('click', function () {
-            callApi(SOCIAL_URL, 'friends_request', { fromLogin:u.login, toLogin:login }).then(function (r) {
-              if (r.ok) renderUserPage(login);
-              else alert('Ошибка: ' + (r.error || 'неизвестно'));
-            });
-          });
-          var remBtn = document.getElementById('social-user-remove');
-          if (remBtn) remBtn.addEventListener('click', function () {
-            if (!confirm('Удалить ' + login + ' из друзей?')) return;
-            callApi(SOCIAL_URL, 'friends_remove', { fromLogin:u.login, toLogin:login }).then(function () { renderUserPage(login); });
-          });
-        });
-      });
-    });
+    var view=document.getElementById('view'),u=getUser();if(!view)return;
+    if(!u){view.innerHTML='<div class="empty-note">Войди в профиль.<br><br><a class="btn pri" href="#/auth">Войти</a></div>';return;}
+    login=String(login||'').toLowerCase();var request=++_profileRequest,hash='#/user/'+encodeURIComponent(login);
+    view.innerHTML='<div class="empty-note">Загрузка профиля…</div>';
+    Promise.all([
+      callApi(ACCOUNTS_URL,'users_search',{query:login,requesterRole:u.role}),
+      callApi(SOCIAL_URL,'presence_list',{logins:[login]}),
+      callApi(SOCIAL_URL,'friends_list',{myLogin:u.login})
+    ]).then(function(rs){
+      if(request!==_profileRequest||location.hash!==hash)return;
+      var sr=rs[0],pr=rs[1],fr=rs[2];
+      if(!sr||!sr.ok)throw new Error((sr&&sr.error)||'Не удалось получить данные аккаунта');
+      var info=(sr.users||[]).find(function(x){return String(x.login||'').toLowerCase()===login;});
+      if(!info){view.innerHTML='<div class="empty-note">Пользователь не найден.<br><br><a class="btn pri" href="#/friends">К друзьям</a></div>';return;}
+      info.online=!!(pr&&pr.ok&&(pr.online||[]).some(function(o){return String(o.login||'').toLowerCase()===login;}));
+      var isMe=login===String(u.login).toLowerCase(),friends=fr&&fr.friends||[],incoming=fr&&fr.incoming||[],outgoing=fr&&fr.outgoing||[];
+      var isFriend=friends.some(function(x){return String(x.login).toLowerCase()===login;});
+      var isPendingOut=outgoing.some(function(x){return String(x.to).toLowerCase()===login;});
+      var isPendingIn=incoming.some(function(x){return String(x.from).toLowerCase()===login;});
+      var action=isMe?'<span class="mut">Это вы</span>':isFriend?'<button class="btn pri" id="social-user-remove">Удалить из друзей</button>':isPendingOut?'<span class="mut">Заявка отправлена</span>':isPendingIn?'<a class="btn pri" href="#/friends">Принять заявку</a>':'<button class="btn pri" id="social-user-add">Добавить в друзья</button>';
+      view.innerHTML='<a class="back" href="#/friends">← К друзьям</a><div class="card edge" style="display:flex;gap:16px;align-items:center"><div class="ava xl" style="--av:#FFD800;font-size:48px">'+escapeHtml((info.name||info.login||'?').charAt(0).toUpperCase())+'</div><div style="flex:1;min-width:0"><h1 style="margin:0">'+escapeHtml(info.name||info.login)+'</h1><div class="mut sm">@'+escapeHtml(info.login)+'</div><div class="mut sm">ID: '+escapeHtml(info.id||'не указан')+'</div><div class="mut sm">'+escapeHtml(info.bio||'Пользователь пока ничего не рассказал о себе.')+'</div><div class="mut sm">На сайте с: '+escapeHtml(info.created||'дата не указана')+'</div><div class="mut sm">Опыт: '+escapeHtml(info.xp||0)+' XP · Уроков пройдено: '+escapeHtml(info.lessons||0)+'</div><div class="mut sm" style="color:'+(info.online?'#2e7d32':'#999')+'">'+(info.online?'● онлайн':'○ офлайн')+'</div></div></div><div style="margin-top:16px;display:flex;gap:8px;flex-wrap:wrap">'+action+(isFriend?'<a class="btn pri" href="#/chat/user/'+encodeURIComponent(login)+'" style="text-decoration:none">Написать сообщение</a>':'')+(isMe?'<a class="btn ghost" href="#/notifications/settings">⚙ Настройки уведомлений</a>':'')+'</div>';
+      var add=document.getElementById('social-user-add');if(add)add.onclick=function(){add.disabled=true;callApi(SOCIAL_URL,'friends_request',{fromLogin:u.login,toLogin:login}).then(function(r){if(r&&r.ok)renderUserPage(login);else{add.disabled=false;alert('Ошибка: '+((r&&r.error)||'неизвестно'));}});};
+      var rem=document.getElementById('social-user-remove');if(rem)rem.onclick=function(){if(confirm('Удалить '+login+' из друзей?'))callApi(SOCIAL_URL,'friends_remove',{fromLogin:u.login,toLogin:login}).then(function(){renderUserPage(login);});};
+    }).catch(function(e){if(request!==_profileRequest||location.hash!==hash)return;view.innerHTML='<div class="empty-note">Не удалось загрузить профиль: '+escapeHtml(e.message||'ошибка сети')+'<br><button class="btn ghost" id="profile-retry">Повторить</button></div>';var retry=document.getElementById('profile-retry');if(retry)retry.onclick=function(){renderUserPage(login);};});
   }
-
-function renderDirectChat(login){
-  var view=document.getElementById('view'),u=getUser();if(!view)return;
-  if(!u){view.innerHTML='<div class="empty-note">Войди в профиль, чтобы открыть переписку.</div>';return;}
-  login=String(login||'').toLowerCase();
-  if(!login||login===String(u.login).toLowerCase()){view.innerHTML='<div class="empty-note">Неверный адрес переписки.</div>';return;}
-  if(_chatTimer){clearInterval(_chatTimer);_chatTimer=null;}
-  // Place a stable marker immediately: MutationObserver must not launch duplicate requests while GAS responds.
-  view.innerHTML='<div id="dm-loading" class="card" style="padding:18px"><a class="back" href="#/chat">← К чатам</a><h1 class="h-lg">Чат с @'+escapeHtml(login)+'</h1><p class="mut">Подключаем переписку…</p><div id="dm-load-status" class="mut">Проверяем дружбу и загружаем сообщения.</div></div>';
-  var generation=Date.now(),finished=false;
-  Promise.all([
-    callApi(SOCIAL_URL,'friends_list',{myLogin:u.login}),
-    callApi(SOCIAL_URL,'dm_list',{myLogin:u.login,otherLogin:login})
-  ]).then(function(results){
-    if(finished||location.hash!=='#/chat/user/'+encodeURIComponent(login))return;
-    var fr=results[0],messages=results[1];
-    var ok=fr&&fr.ok&&(fr.friends||[]).some(function(f){return String(f.login).toLowerCase()===login;});
-    if(!ok){view.innerHTML='<div class="empty-note">Личные сообщения доступны только после принятия заявки в друзья.</div><a class="btn ghost" href="#/user/'+encodeURIComponent(login)+'">Открыть профиль</a>';return;}
-    view.innerHTML='<a class="back" href="#/chat">← К чатам</a><h1 class="h-lg">Чат с @'+escapeHtml(login)+'</h1><div id="dm-messages" class="card" style="height:55vh;min-height:300px;overflow:auto;display:flex;flex-direction:column;gap:9px;padding:14px"></div><div class="card" style="display:flex;gap:8px;margin-top:10px"><input id="dm-input" class="inp" style="flex:1" placeholder="Написать сообщение..."><button id="dm-send" class="btn pri">Отправить</button></div>';
-    var box=document.getElementById('dm-messages'),input=document.getElementById('dm-input'),send=document.getElementById('dm-send');
-    function paint(r){if(!box||!r)return;if(!r.ok){box.innerHTML='<div class="mut">Не удалось загрузить сообщения. <button id="dm-retry" class="btn ghost">Повторить</button></div>';var retry=document.getElementById('dm-retry');if(retry)retry.onclick=refresh;return;}box.innerHTML=(r.messages||[]).map(function(m){var own=String(m.fromLogin).toLowerCase()===String(u.login).toLowerCase();return '<div style="align-self:'+(own?'flex-end':'flex-start')+';max-width:85%;padding:9px 12px;border-radius:12px;background:'+(own?'var(--acc)':'var(--card2)')+';color:'+(own?'var(--acc-ink)':'var(--ink)')+'"><div style="font-size:11px;opacity:.65">'+(own?'Вы':escapeHtml(login))+'</div>'+escapeHtml(m.message)+'</div>';}).join('')||'<div class="mut sm" style="text-align:center">Сообщений пока нет.</div>';box.scrollTop=box.scrollHeight;}
-    function refresh(){callApi(SOCIAL_URL,'dm_list',{myLogin:u.login,otherLogin:login}).then(paint);}
-    paint(messages);
-    function submit(){var message=input.value.trim();if(!message)return;send.disabled=true;callApi(SOCIAL_URL,'dm_send',{fromLogin:u.login,toLogin:login,message:message}).then(function(r){send.disabled=false;if(r&&r.ok){input.value='';refresh();}else alert('Сообщение не отправлено: '+((r&&r.error)||'ошибка'));});}
-    send.addEventListener('click',submit);input.addEventListener('keydown',function(e){if(e.key==='Enter')submit();});
-    _chatTimer=setInterval(function(){if(location.hash==='#/chat/user/'+encodeURIComponent(login)&&document.getElementById('dm-messages'))refresh();else{clearInterval(_chatTimer);_chatTimer=null;}},CHAT_REFRESH);
-  }).catch(function(){var st=document.getElementById('dm-load-status');if(st)st.textContent='Не удалось подключиться. Обновите страницу или попробуйте ещё раз.';});
-}
-
-function renderDialogs(){var u=getUser(),view=document.getElementById('view');if(!view)return;if(!u){view.innerHTML='<div class="empty-note">Войди в профиль, чтобы открыть чаты.</div>';return;}view.innerHTML='<h1 class="h-lg">Чаты</h1><p class="mut">Личные переписки</p><div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"><a class="btn pri" href="#/friends">Найти пользователей</a><a class="btn ghost" href="#/chat/general">Общий чат</a></div><div id="dm-dialogs" class="card">Загрузка...</div>';callApi(SOCIAL_URL,'dm_conversations',{myLogin:u.login}).then(function(r){var el=document.getElementById('dm-dialogs');if(!el)return;var items=r.ok?(r.conversations||[]):[];el.innerHTML=items.map(function(c){return '<a href="#/chat/user/'+encodeURIComponent(c.login)+'" style="display:block;padding:12px;border-bottom:1px solid var(--line);color:inherit;text-decoration:none"><b>@'+escapeHtml(c.login)+'</b><div class="mut sm">'+escapeHtml(c.lastMessage||'')+'</div></a>';}).join('')||'<div class="mut" style="padding:14px">Пока нет личных переписок. Найди пользователя и нажми «Написать».</div>';});}
 
   function readNotifyPrefs(){try{return JSON.parse(localStorage.getItem(NOTIFY_PREF_KEY)||'{}')}catch(e){return {};}}
   function saveNotifyPrefs(p){localStorage.setItem(NOTIFY_PREF_KEY,JSON.stringify(p));}
@@ -452,20 +384,40 @@ function renderDialogs(){var u=getUser(),view=document.getElementById('view');if
     items.unshift({id:id,type:type,title:title,body:body,href:href,created:Date.now(),read:false});saveNotifications(items);
     var badge=document.querySelector('[data-r="notifications"] .bd');if(badge){badge.hidden=false;badge.textContent=String(items.filter(function(n){return !n.read;}).length);}
   }
+  var _pollBusy=false;
   function pollNotifications(){
-    var u=getUser();if(!u)return;
-    callApi(SOCIAL_URL,'friends_list',{myLogin:u.login}).then(function(r){if(r&&r.ok)(r.incoming||[]).forEach(function(x){addNotification('friend:'+x.id,'friend','Запрос в друзья','@'+x.from+' хочет добавить вас в друзья.','#/friends');});});
-    callApi(SOCIAL_URL,'chat_list',{}).then(function(r){
-      if(!r||!r.ok)return;var items=r.messages||[];
-      if(!_notifySeen.generalReady){_notifySeen.generalReady=true;_notifySeen.general=items.length?String(items[items.length-1].id):'';return;}
-      items.forEach(function(m){if(String(m.login).toLowerCase()!==String(u.login).toLowerCase()&&String(m.id)!==_notifySeen.general)addNotification('general:'+m.id,'general','Новое сообщение в общем чате',(m.name||m.login)+': '+m.message,'#/chat/general');});
-      if(items.length)_notifySeen.general=String(items[items.length-1].id);
-    });
-    callApi(SOCIAL_URL,'dm_conversations',{myLogin:u.login}).then(function(r){if(!r||!r.ok)return;(r.conversations||[]).forEach(function(c){
-      var peer=String(c.login||'').toLowerCase(),stamp=String(c.created||''),key='dm:'+peer;if(!peer||peer===String(u.login).toLowerCase())return;
-      if(!_notifySeen[key]){_notifySeen[key]=stamp;return;}
-      if(_notifySeen[key]!==stamp){_notifySeen[key]=stamp;if(String(c.lastFromLogin||'').toLowerCase()!==String(u.login).toLowerCase())addNotification('dm:'+peer+':'+stamp,'dm','Новое личное сообщение','Новое сообщение от @'+peer,'#/chat/user/'+encodeURIComponent(peer),peer);}
-    });});
+    var u=getUser();if(!u||_pollBusy)return;_pollBusy=true;
+    var me=String(u.login||'').toLowerCase();
+    Promise.all([
+      callApi(SOCIAL_URL,'friends_list',{myLogin:u.login}),
+      callApi(SOCIAL_URL,'chat_list',{}),
+      callApi(SOCIAL_URL,'dm_conversations',{myLogin:u.login})
+    ]).then(function(rs){
+      var fr=rs[0],chat=rs[1],dm=rs[2];
+      if(fr&&fr.ok)(fr.incoming||[]).forEach(function(x){
+        addNotification('friend:'+x.id,'friend','Запрос в друзья','@'+x.from+' хочет добавить вас в друзья.','#/friends');
+      });
+      if(chat&&chat.ok){
+        var rows=chat.messages||[],last=localStorage.getItem('r1c_general_cursor');
+        if(last!==null){
+          rows.forEach(function(m){var id=String(m.id);if(id!==last&&String(m.login||'').toLowerCase()!==me)addNotification('general:'+id,'general','Новое сообщение в общем чате',(m.name||m.login)+': '+m.message,'#/chat/general');});
+        }
+        if(rows.length)localStorage.setItem('r1c_general_cursor',String(rows[rows.length-1].id));
+      }
+      if(dm&&dm.ok){
+        var conv=dm.conversations||[];
+        conv.forEach(function(c){
+          var peer=String(c.login||'').toLowerCase(),stamp=String(c.created||''),key='r1c_dm_cursor:'+peer;
+          if(!peer||peer===me)return;
+          var prev=localStorage.getItem(key);
+          if(prev!==null&&prev!==stamp&&String(c.lastFromLogin||'').toLowerCase()!==me)
+            addNotification('dm:'+peer+':'+stamp,'dm','Новое личное сообщение','Новое сообщение от @'+peer,'#/chat/user/'+encodeURIComponent(peer),peer);
+          localStorage.setItem(key,stamp);
+        });
+      }
+      var badge=document.querySelector('[data-r="notifications"] .bd');
+      if(badge){var unread=readNotifications().filter(function(n){return !n.read;}).length;badge.hidden=!unread;badge.textContent=String(unread);}
+    }).catch(function(e){console.warn('Notification polling failed',e);}).then(function(){_pollBusy=false;});
   }
   function renderNotificationSettingsPage(){
     var view=document.getElementById('view');if(!view)return;var p=readNotifyPrefs();
@@ -479,20 +431,14 @@ function renderDialogs(){var u=getUser(),view=document.getElementById('view');if
   function renderNotificationsPage(){
     var view=document.getElementById('view'),u=getUser();if(!view)return;
     if(!u){view.innerHTML='<div class="empty-note">Войдите, чтобы просматривать уведомления.</div>';return;}
-    var p=readNotifyPrefs(),items=readNotifications();
+    var items=readNotifications();
     view.innerHTML='<div style="display:flex;align-items:center;justify-content:space-between"><h1 class="h-lg">Уведомления</h1><a href="#/notifications/settings" aria-label="Настройки уведомлений" title="Настройки уведомлений" style="font-size:22px;text-decoration:none;padding:8px">⚙</a></div>'+
-      '<section class="card" style="margin:14px 0;padding:16px"><a href="#/notifications/settings">⚙ Настройки уведомлений</a></section>' +
-      '<label style="display:flex;justify-content:space-between;padding:8px 0">Все уведомления <input type="checkbox" id="np-enabled" '+(p.enabled===false?'':'checked')+'></label>'+
-      '<label style="display:flex;justify-content:space-between;padding:8px 0">Заявки в друзья <input type="checkbox" id="np-friends" '+(p.friends===false?'':'checked')+'></label>'+
-      '<label style="display:flex;justify-content:space-between;padding:8px 0">Общий чат <input type="checkbox" id="np-general" '+(p.general===false?'':'checked')+'></label>'+
-      '<label style="display:flex;justify-content:space-between;padding:8px 0">Личные сообщения <input type="checkbox" id="np-dm" '+(p.dm===false?'':'checked')+'></label></section>'+
-      '<section class="card" style="padding:16px"><h3 style="margin:0 0 10px">Отключить уведомления отдельного чата</h3><div id="np-chat-list" class="mut">Загрузка списка переписок…</div></section>'+
-      '<h2 style="margin:20px 0 10px">Последние уведомления</h2><div id="np-items"></div>';
-    ['enabled','friends','general','dm'].forEach(function(k){var el=document.getElementById('np-'+k);if(el)el.addEventListener('change',function(){var x=readNotifyPrefs();x[k]=el.checked;saveNotifyPrefs(x);});});
-    callApi(SOCIAL_URL,'dm_conversations',{myLogin:u.login}).then(function(r){var box=document.getElementById('np-chat-list');if(!box)return;var cs=r&&r.conversations||[];box.innerHTML=cs.map(function(c){var peer=String(c.login||'').toLowerCase(),muted=(p.mutedChats||{})[peer];return '<label style="display:flex;justify-content:space-between;padding:8px 0;border-top:1px solid var(--line)">@'+escapeHtml(peer)+' <input type="checkbox" data-mute-chat="'+escapeHtml(peer)+'" '+(muted?'':'checked')+'></label>';}).join('')||'Пока нет личных переписок.';box.querySelectorAll('[data-mute-chat]').forEach(function(el){el.addEventListener('change',function(){var x=readNotifyPrefs();x.mutedChats=x.mutedChats||{};if(el.checked)delete x.mutedChats[el.dataset.muteChat];else x.mutedChats[el.dataset.muteChat]=true;saveNotifyPrefs(x);});});});
-    var list=document.getElementById('np-items');list.innerHTML=items.map(function(n){return '<a href="'+escapeHtml(n.href||'#/chat')+'" data-notice="'+escapeHtml(n.id)+'" style="display:block;padding:12px;margin:8px 0;border:1px solid var(--line);border-radius:12px;color:var(--ink);text-decoration:none;background:var(--card)"><b>'+escapeHtml(n.title)+'</b><div class="mut sm">'+escapeHtml(n.body)+'</div></a>';}).join('')||'<div class="empty-note">Уведомлений пока нет.</div>';
+      '<div id="np-items"></div>';
+    var list=document.getElementById('np-items');
+    list.innerHTML=items.map(function(n){return '<a href="'+escapeHtml(n.href||'#/chat')+'" data-notice="'+escapeHtml(n.id)+'" style="display:block;padding:12px;margin:8px 0;border:1px solid var(--line);border-radius:12px;color:var(--ink);text-decoration:none;background:var(--card)"><b>'+escapeHtml(n.title)+'</b><div class="mut sm">'+escapeHtml(n.body)+'</div></a>';}).join('')||'<div class="empty-note">Уведомлений пока нет. Новые заявки и сообщения появятся здесь.</div>';
     items.forEach(function(n){n.read=true;});saveNotifications(items);
     var badge=document.querySelector('[data-r="notifications"] .bd');if(badge)badge.hidden=true;
+    pollNotifications();
   }
 
   function route() {
