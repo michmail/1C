@@ -2369,8 +2369,9 @@ function bindNavigationSwipe(){
   root.addEventListener('touchstart',e=>{
     if(e.touches.length!==1)return;
     const t=e.touches[0],target=e.target;
-    if(target.closest('input,textarea,select,button,a,iframe,canvas,video,.code,.fillbox,.sim-full')){origin=null;return}
-    sx=t.clientX;sy=t.clientY;started=Date.now();origin=target.closest('.tabs-row');
+    origin=target.closest('.tabs-row');
+    if(target.closest('input,textarea,select,iframe,canvas,video,.code,.fillbox,.sim-full')||(!origin&&target.closest('button,a'))){origin=null;return}
+    sx=t.clientX;sy=t.clientY;started=Date.now();
   },{passive:true});
   root.addEventListener('touchend',e=>{
     if(origin){
