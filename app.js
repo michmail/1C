@@ -385,7 +385,7 @@ function chrome(R){
       :`<a class="btn pri block" href="#/auth" style="text-decoration:none">Войти</a>`);
   $('#top').innerHTML=
     `<a class="brand" href="#/" style="text-decoration:none;color:inherit"><span class="tile">1С</span>Квест</a>`+
-    `<div class="top-r">`+(guest?`<a class="pill login" href="#/auth" style="text-decoration:none;color:inherit">${ic('login')}Войти</a>`
+    `<div class="top-r"><button class="btn ico top-search" data-act="quick-search" aria-label="Поиск по сайту" title="Поиск">${ic('search')}</button>`+(guest?`<a class="pill login" href="#/auth" style="text-decoration:none;color:inherit">${ic('login')}Войти</a>`
       :`<span class="pill flame">${ic('flame')}${streakNow()}</span><span class="pill">${ic('bolt')}${s.xp}</span>`)+`</div>`;
 }
 /* подчёркивание под активной вкладкой, как у папок в Telegram */
@@ -2338,7 +2338,9 @@ function render(o={}){
   const anim=(o.quiet||calm())?'':(' v-'+dir+(tab?' v-tab':''));
   const old=v.firstElementChild;
   if(anim&&old&&!old.classList.contains('vghost')&&!old.querySelector('iframe,canvas,video'))ghostOut(old,dir,tab);
-  v.innerHTML=`<div class="vwrap${wide?' wide':''}${anim}">${R.name==='home'&&user()?subBanner():''}${html}${LEGAL_ON[R.name]?legalLinks():''}</div>`;startTimers();
+  v.innerHTML=`<div class="vwrap${wide?' wide':''}${anim}">${R.name==='home'&&user()?subBanner():''}${html}${LEGAL_ON[R.name]?legalLinks():''}</div>`;
+  if(!$('#scroll-top',v))v.insertAdjacentHTML('beforeend',`<button class="scroll-top" data-act="scroll-top" aria-label="Наверх" title="Наверх">${ic('up')}</button>`);
+  startTimers();bindNavigationSwipe();
   UI.prevName=R.name;
   if(!o.quiet)window.scrollTo(0,0);
   document.title=(TITLES[R.name]||'1С Квест')+' — 1С Квест';
@@ -2350,6 +2352,48 @@ function render(o={}){
   }));
 }
 
+function quickResults(raw){
+  const q=String(raw||'').trim().toLocaleLowerCase('ru');
+  if(!q)return '<div class="empty-note">Начни вводить запрос.</div>';
+  const out=[];
+  const nav=[['Главная','#/'],['Тренажёр','#/sim'],['Игры','#/games'],['Словарь','#/dict'],['Профиль','#/me'],['Рейтинг','#/rating'],['Чаты','#/chat'],['Уведомления','#/notifications']];
+  nav.forEach(([n,to])=>{if(n.toLocaleLowerCase('ru').includes(q))out.push({n,sub:'Раздел сайта',to})});
+  LESSONS.forEach(x=>{const l=x.l||x;const n=l.title||x.title||'';if(n.toLocaleLowerCase('ru').includes(q))out.push({n,sub:'Урок курса',to:'#/lesson/'+(x.id||l.id)})});
+  GLOSSARY.forEach((g,i)=>{if((g.t+' '+g.d).toLocaleLowerCase('ru').includes(q))out.push({n:g.t,sub:'Термин словаря',to:'#/dict?q='+encodeURIComponent(g.t),i})});
+  return out.length?out.slice(0,12).map(x=>`<button class="quick-result" data-act="quick-open" data-to="${esc(x.to)}"><span><b>${esc(x.n)}</b><small>${esc(x.sub)}</small></span>${ic('right')}</button>`).join(''):'<div class="empty-note">Ничего не найдено. Попробуй другое слово.</div>';
+}
+let navSwipeBound=false;
+function bindNavigationSwipe(){
+  const root=$('#view');if(!root||root.__navSwipe)return;root.__navSwipe=1;
+  let sx=0,sy=0,started=0,origin=null;
+  root.addEventListener('touchstart',e=>{
+    if(e.touches.length!==1)return;
+    const t=e.touches[0],target=e.target;
+    origin=target.closest('.tabs-row');
+    if(target.closest('input,textarea,select,iframe,canvas,video,.code,.fillbox,.sim-full')||(!origin&&target.closest('button,a'))){origin=null;return}
+    sx=t.clientX;sy=t.clientY;started=Date.now();
+  },{passive:true});
+  root.addEventListener('touchend',e=>{
+    if(origin){
+      const dx=e.changedTouches[0].clientX-sx,dy=e.changedTouches[0].clientY-sy;
+      if(Math.abs(dx)>55&&Math.abs(dx)>Math.abs(dy)*1.5){
+        const buttons=$('button[data-act]',origin),idx=buttons.findIndex(b=>b.classList.contains('on')),next=buttons[idx+(dx<0?1:-1)];
+        if(next&&!next.disabled)next.click();
+      }
+      origin=null;return;
+    }
+    const dx=e.changedTouches[0].clientX-sx,dy=e.changedTouches[0].clientY-sy;
+    if(!started||Date.now()-started>850||Math.abs(dx)<85||Math.abs(dx)<Math.abs(dy)*1.55)return;
+    if(UI.R&&['play','sim','chat','friends','notifications','user','auth','pay','admin'].includes(UI.R.name))return;
+    const available=NAV.filter(x=>(!x.login||!!user())&&(!x.paid||hasSub())).map(x=>x.r);
+    const current=UI.R&&UI.R.name==='lesson'?'home':UI.R&&UI.R.name==='play'?'home':UI.R&&UI.R.name;
+    const idx=available.indexOf(current);if(idx<0)return;
+    const next=available[idx+(dx<0?1:-1)];if(next)go(next==='home'?'#/':'#/'+next);
+  },{passive:true});
+  window.addEventListener('scroll',()=>{
+    const b=$('#scroll-top',root);if(b)b.classList.toggle('show',window.scrollY>520);
+  },{passive:true});
+}
 /* ---------- действия по нажатию ---------- */
 const markOn=el=>{[...el.parentElement.children].forEach(c=>c.classList.toggle('on',c===el));tabsInd(el.parentElement.parentElement)};
 const segTo=(el)=>{const b=$$('button',el.parentElement);el.parentElement.style.setProperty('--i',b.indexOf(el));markOn(el)};
@@ -2424,6 +2468,9 @@ const ACT={
   'auth-go':el=>authGo(el),
 
   'adm-tab':el=>{UI.admTab=el.dataset.k;markOn(el);$('#admbody').innerHTML=admBody()},
+  'quick-search':()=>openSheet(`<div class="quick-search"><h3>Быстрый поиск</h3><p class="mut">Найди урок, термин или раздел сайта.</p><input class="inp" id="quick-q" type="search" placeholder="Например: справочник, цикл, регистр" autocomplete="off"><div id="quick-results" class="quick-results"><div class="empty-note">Начни вводить запрос.</div></div></div>`),
+  'quick-open':el=>{const to=el.dataset.to;if(to)closeSheet(),go(to)},
+  'scroll-top':()=>window.scrollTo({top:0,behavior:calm()?'auto':'smooth'}),
   'ai-upload':()=>{if(!isAdmin())return toast('Загрузка доступна только администратору.');const b=document.getElementById('ai-chat-file');if(b)b.click();else toast('Открой ИИ-помощник и нажми на скрепку.');},
   'adm-pw':el=>{
     const u=DB.users.find(x=>x.id===el.dataset.id);if(!u)return;
@@ -2523,6 +2570,7 @@ document.addEventListener('input',e=>{
     const c=$('#pf [data-act=check]');if(c)c.disabled=!isReady(q);
   }else if(t.id==='dq'){UI.dq=t.value;$('#gl').innerHTML=dictList()}
   else if(t.id==='adm-q'){UI.admQuery=t.value;$('#admusbody').innerHTML=admUsersHTML()}
+  else if(t.id==='quick-q'){$('#quick-results').innerHTML=quickResults(t.value)}
 });
 document.addEventListener('change',e=>{
   const t=e.target,k=t.dataset&&t.dataset.chg;
@@ -2542,6 +2590,7 @@ document.addEventListener('keydown',e=>{
     return;
   }
   if(e.key==='Enter'&&tag==='INPUT'){
+    if(tg.id==='quick-q'){const first=$('#quick-results [data-act="quick-open"]');if(first){e.preventDefault();first.click();return}}
     if(tg.closest('#authform')){e.preventDefault();const b=$('#authform [data-act=auth-go]');if(b)b.click();return}
     if(tg.id==='npw'){e.preventDefault();const b=$('[data-act=adm-pw-ok]');if(b)b.click();return}
     if(tg.id==='fin'){e.preventDefault();doCheck();return}
