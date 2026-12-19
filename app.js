@@ -2387,7 +2387,7 @@ function render(o={}){
   const anim=(o.quiet||calm())?'':(' v-'+dir+(tab?' v-tab':''));
   const old=v.firstElementChild;
   if(anim&&old&&!old.classList.contains('vghost')&&!old.querySelector('iframe,canvas,video'))ghostOut(old,dir,tab);
-  v.innerHTML=`<div class="vwrap${wide?' wide':''}${anim}">${R.name==='home'&&user()?subBanner():''}${html}${LEGAL_ON[R.name]?legalLinks():''}</div>`;
+  v.innerHTML=`<div class="vwrap${wide?' wide':''}${anim}">${R.name==='home'&&user()?subBanner():''}${R.name==='home'&&DB.config&&DB.config.announcement?'<div class="site-announcement">'+esc(DB.config.announcement)+'</div>':''}${html}${LEGAL_ON[R.name]?legalLinks():''}</div>`;
   if(!$('#scroll-top',v))v.insertAdjacentHTML('beforeend',`<button class="scroll-top" data-act="scroll-top" aria-label="Наверх" title="Наверх">${ic('up')}</button>`);
   startTimers();bindNavigationSwipe();
   UI.prevName=R.name;
