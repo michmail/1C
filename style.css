@@ -1012,3 +1012,25 @@ html[data-motion="off"] .spin{animation-duration:2.4s}
 @media(prefers-reduced-motion:reduce){
  .scroll-top{transition:none}
 }
+
+
+/* Личные инструменты обучения: избранное, заметки и история */
+.learn-tools{margin:16px 0 20px;padding:16px}
+.learn-tools>.row p{margin:4px 0 0}
+.learn-tools-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}
+.learn-mini{min-width:0;padding:12px;border:1px solid var(--line);border-radius:14px;background:var(--card2,var(--card))}
+.learn-mini>.row{margin-bottom:7px}
+.learn-link{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 0;border-top:1px solid var(--line);color:var(--ink);text-decoration:none;font-size:13px}
+.learn-link span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.learn-link .ic{width:15px;height:15px;flex:0 0 auto;color:var(--mut)}
+.learn-mini p{margin:8px 0 2px}
+.lesson-tools-actions{margin:8px 0 14px;align-items:center}
+.lesson-note-card{display:grid;gap:10px;margin:16px 0}
+.lesson-note-card textarea{width:100%;min-height:92px;resize:vertical;line-height:1.5;padding:12px}
+.lesson-note-card .btn{justify-self:start}
+@media(max-width:560px){
+ .learn-tools{padding:12px}
+ .learn-tools-grid{grid-template-columns:1fr;gap:9px}
+ .learn-mini{padding:10px}
+ .lesson-tools-actions{flex-wrap:wrap}
+}
