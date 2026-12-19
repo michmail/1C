@@ -54,7 +54,9 @@ const IC={
   dot:'<circle cx="12" cy="12" r="3.5"/>',
   down:'<path d="M12 4v12M6 11l6 6 6-6M5 21h14"/>',
   up:'<path d="M12 20V8M6 13l6-6 6 6M5 3h14"/>',
-  gamepad:'<rect x="2.5" y="7" width="19" height="11" rx="5.5"/><path d="M8 10.5v4M6 12.5h4M16 11.5h.01M18.2 13.5h.01"/>'
+  gamepad:'<rect x="2.5" y="7" width="19" height="11" rx="5.5"/><path d="M8 10.5v4M6 12.5h4M16 11.5h.01M18.2 13.5h.01"/>',
+  chat:'<path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H6l-3 2v-6.5A7.5 7.5 0 1 1 20 11.5Z"/><path d="M8 11h.01M12 11h.01M16 11h.01"/>',
+  bell:'<path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/>','
 };
 const ic=(n,cls='')=>`<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true">${IC[n]||''}</svg>`;
 const heartSvg='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z"/></svg>';
@@ -344,7 +346,7 @@ function go(to){
 
 /* ---------- меню: слева как во ВКонтакте на ПК, внизу как в Telegram на телефоне ---------- */
 let navSig='';
-const NAV=[{r:'home',t:'Курс',i:'route'},{r:'sim',t:'Тренажёр',i:'monitor'},{r:'games',t:'Игры',i:'gamepad'},{r:'dict',t:'Словарь',i:'book'},{r:'me',t:'Профиль',i:'user'},{r:'chat',t:'Чаты',i:'message-square'},{r:'notifications',t:'Уведомления',i:'bell'}];
+const NAV=[{r:'home',t:'Курс',i:'route'},{r:'sim',t:'Тренажёр',i:'monitor'},{r:'games',t:'Игры',i:'gamepad'},{r:'dict',t:'Словарь',i:'book'},{r:'me',t:'Профиль',i:'user'},{r:'chat',t:'Чаты',i:'chat'},{r:'notifications',t:'Уведомления',i:'bell'}];
 const TAB_IX={home:0,lesson:0,play:0,sim:1,games:2,dict:3,me:4,auth:4,pay:4,user:4,chat:5,friends:5,notifications:6,admin:7};
 /* красный счётчик, как у непрочитанных в Telegram */
 function navBadge(r){
@@ -2272,7 +2274,7 @@ function ghostOut(old,dir,tab){
     if(t.clientX-sx>70&&Math.abs(t.clientY-sy)<56){const b=$('#view .back');if(b)b.click()}
   },{passive:true});
 })();
-const TITLES={home:'Курс',lesson:'Урок',play:'Занятие',sim:'Тренажёр',games:'Игры',dict:'Словарь',me:'Профиль',auth:'Вход',pay:'Подписка',admin:'Админ-панель'};
+const TITLES={home:'Курс',lesson:'Урок',play:'Занятие',sim:'Тренажёр',games:'Игры',dict:'Словарь',me:'Профиль',user:'Профиль пользователя',chat:'Чаты',friends:'Друзья',notifications:'Уведомления',auth:'Вход',pay:'Подписка',admin:'Админ-панель'};
 function render(o={}){
   const R=UI.R=parse();
   if(!o.quiet)gameStop();
@@ -2599,6 +2601,28 @@ async function boot(){
 window.R1C_WHO=function(){const u=user();if(!u)return null;let xp=0;try{xp=STAT().xp}catch(e){}return {login:u.login,name:u.name,xp:xp,done:doneCount()}};
 window.R1C_KIT={GAME_START,gameDef,gmIntro,gmResult,gmStat,gmKeys,gmOn,gmTimer,gmLater,stage,$,$$,esc,shuffle,ic,gameFinish,GM,calm,buzz,confetti,inl,hl,retrig,toast,DBG,hearts3,GR,GP};
 (window.R1C_GAME_MODS||[]).forEach(f=>{try{f(window.R1C_KIT)}catch(e){console.error('game module',e)}});
+/* Перелистывание основных разделов свайпом от боковых краёв.
+   Не перехватываем жесты в полях ввода, чатах, прокручиваемых областях и диалогах. */
+(function(){
+  let sx=0,sy=0,active=false;
+  const routes=['home','sim','games','dict','me','chat','notifications'];
+  const blocked='input,textarea,select,button,a,[contenteditable="true"],.chat-main,.chat-wrap,#social-msgs,#dm-messages,.sheet,.modal';
+  document.addEventListener('touchstart',function(e){
+    if(e.touches.length!==1)return;
+    const t=e.touches[0],target=e.target;
+    sx=t.clientX;sy=t.clientY;
+    active=(sx<=26||sx>=window.innerWidth-26)&&!target.closest(blocked)&&!document.querySelector('.sheet.open,.modal.open');
+  },{passive:true});
+  document.addEventListener('touchend',function(e){
+    if(!active)return;active=false;
+    const t=e.changedTouches[0],dx=t.clientX-sx,dy=t.clientY-sy;
+    if(Math.abs(dx)<75||Math.abs(dx)<Math.abs(dy)*1.5)return;
+    const current=parse().name,base=routes.indexOf(({lesson:'home',play:'home',auth:'me',pay:'me',user:'me',friends:'chat'}[current]||current));
+    if(base<0)return;
+    const next=dx<0?Math.min(routes.length-1,base+1):Math.max(0,base-1);
+    if(next!==base)go(routes[next]==='home'?'#/':'#/'+routes[next]);
+  },{passive:true});
+})();
 /* ---------- страховка: сайт не должен молча чернеть ---------- */
 const BUILD='1214c';
 /* если файлы сайта загружены разных версий (например, обновили не все) — говорим об этом прямо на странице */
