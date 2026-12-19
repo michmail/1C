@@ -348,7 +348,7 @@ function go(to){
 
 /* ---------- меню: слева как во ВКонтакте на ПК, внизу как в Telegram на телефоне ---------- */
 let navSig='';
-const NAV=[{r:'sim',t:'Тренажёр',i:'monitor',paid:1},{r:'games',t:'Игры',i:'gamepad',paid:1},{r:'dict',t:'Словарь',i:'book'},{r:'home',t:'Главная',i:'route'},{r:'rating',t:'Рейтинг',i:'trophy'},{r:'me',t:'Профиль',i:'user'},{r:'chat',t:'Чаты',i:'chat',login:1},{r:'notifications',t:'Уведомления',i:'bell',login:1}];
+const NAV=[{r:'sim',t:'Тренажёр',i:'monitor',paid:1},{r:'games',t:'Игры',i:'gamepad',paid:1},{r:'dict',t:'Словарь',i:'book'},{r:'home',t:'Главная',i:'route'},{r:'rating',t:'Рейтинг',i:'trophy',login:1},{r:'me',t:'Профиль',i:'user'},{r:'chat',t:'Чаты',i:'chat',login:1},{r:'notifications',t:'Уведомления',i:'bell',login:1}];
 const TAB_IX={sim:0,games:1,dict:2,home:3,lesson:3,play:3,rating:4,me:5,auth:5,pay:5,user:5,chat:6,friends:6,notifications:7,admin:8};
 /* красный счётчик, как у непрочитанных в Telegram */
 function navBadge(r){
