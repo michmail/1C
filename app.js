@@ -2338,7 +2338,9 @@ function render(o={}){
   const anim=(o.quiet||calm())?'':(' v-'+dir+(tab?' v-tab':''));
   const old=v.firstElementChild;
   if(anim&&old&&!old.classList.contains('vghost')&&!old.querySelector('iframe,canvas,video'))ghostOut(old,dir,tab);
-  v.innerHTML=`<div class="vwrap${wide?' wide':''}${anim}">${R.name==='home'&&user()?subBanner():''}${html}${LEGAL_ON[R.name]?legalLinks():''}</div>`;startTimers();
+  v.innerHTML=`<div class="vwrap${wide?' wide':''}${anim}">${R.name==='home'&&user()?subBanner():''}${html}${LEGAL_ON[R.name]?legalLinks():''}</div>`;
+  if(!$('#scroll-top',v))v.insertAdjacentHTML('beforeend',`<button class="scroll-top" data-act="scroll-top" aria-label="Наверх" title="Наверх">${ic('up')}</button>`);
+  startTimers();bindNavigationSwipe();
   UI.prevName=R.name;
   if(!o.quiet)window.scrollTo(0,0);
   document.title=(TITLES[R.name]||'1С Квест')+' — 1С Квест';
@@ -2359,6 +2361,37 @@ function quickResults(raw){
   LESSONS.forEach(x=>{const l=x.l||x;const n=l.title||x.title||'';if(n.toLocaleLowerCase('ru').includes(q))out.push({n,sub:'Урок курса',to:'#/lesson/'+(x.id||l.id)})});
   GLOSSARY.forEach((g,i)=>{if((g.t+' '+g.d).toLocaleLowerCase('ru').includes(q))out.push({n:g.t,sub:'Термин словаря',to:'#/dict?q='+encodeURIComponent(g.t),i})});
   return out.length?out.slice(0,12).map(x=>`<button class="quick-result" data-act="quick-open" data-to="${esc(x.to)}"><span><b>${esc(x.n)}</b><small>${esc(x.sub)}</small></span>${ic('right')}</button>`).join(''):'<div class="empty-note">Ничего не найдено. Попробуй другое слово.</div>';
+}
+let navSwipeBound=false;
+function bindNavigationSwipe(){
+  const root=$('#view');if(!root||root.__navSwipe)return;root.__navSwipe=1;
+  let sx=0,sy=0,started=0,origin=null;
+  root.addEventListener('touchstart',e=>{
+    if(e.touches.length!==1)return;
+    const t=e.touches[0],target=e.target;
+    if(target.closest('input,textarea,select,button,a,iframe,canvas,video,.code,.fillbox,.sim-full')){origin=null;return}
+    sx=t.clientX;sy=t.clientY;started=Date.now();origin=target.closest('.tabs-row');
+  },{passive:true});
+  root.addEventListener('touchend',e=>{
+    if(origin){
+      const dx=e.changedTouches[0].clientX-sx,dy=e.changedTouches[0].clientY-sy;
+      if(Math.abs(dx)>55&&Math.abs(dx)>Math.abs(dy)*1.5){
+        const buttons=$('button[data-act]',origin),idx=buttons.findIndex(b=>b.classList.contains('on')),next=buttons[idx+(dx<0?1:-1)];
+        if(next&&!next.disabled)next.click();
+      }
+      origin=null;return;
+    }
+    const dx=e.changedTouches[0].clientX-sx,dy=e.changedTouches[0].clientY-sy;
+    if(!started||Date.now()-started>850||Math.abs(dx)<85||Math.abs(dx)<Math.abs(dy)*1.55)return;
+    if(UI.R&&['play','sim','chat','friends','notifications','user','auth','pay','admin'].includes(UI.R.name))return;
+    const available=NAV.filter(x=>(!x.login||!!user())&&(!x.paid||hasSub())).map(x=>x.r);
+    const current=UI.R&&UI.R.name==='lesson'?'home':UI.R&&UI.R.name==='play'?'home':UI.R&&UI.R.name;
+    const idx=available.indexOf(current);if(idx<0)return;
+    const next=available[idx+(dx<0?1:-1)];if(next)go(next==='home'?'#/':'#/'+next);
+  },{passive:true});
+  window.addEventListener('scroll',()=>{
+    const b=$('#scroll-top',root);if(b)b.classList.toggle('show',window.scrollY>520);
+  },{passive:true});
 }
 /* ---------- действия по нажатию ---------- */
 const markOn=el=>{[...el.parentElement.children].forEach(c=>c.classList.toggle('on',c===el));tabsInd(el.parentElement.parentElement)};
@@ -2436,6 +2469,7 @@ const ACT={
   'adm-tab':el=>{UI.admTab=el.dataset.k;markOn(el);$('#admbody').innerHTML=admBody()},
   'quick-search':()=>openSheet(`<div class="quick-search"><h3>Быстрый поиск</h3><p class="mut">Найди урок, термин или раздел сайта.</p><input class="inp" id="quick-q" type="search" placeholder="Например: справочник, цикл, регистр" autocomplete="off"><div id="quick-results" class="quick-results"><div class="empty-note">Начни вводить запрос.</div></div></div>`),
   'quick-open':el=>{const to=el.dataset.to;if(to)closeSheet(),go(to)},
+  'scroll-top':()=>window.scrollTo({top:0,behavior:calm()?'auto':'smooth'}),
   'ai-upload':()=>{if(!isAdmin())return toast('Загрузка доступна только администратору.');const b=document.getElementById('ai-chat-file');if(b)b.click();else toast('Открой ИИ-помощник и нажми на скрепку.');},
   'adm-pw':el=>{
     const u=DB.users.find(x=>x.id===el.dataset.id);if(!u)return;
