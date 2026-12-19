@@ -344,8 +344,8 @@ function go(to){
 
 /* ---------- меню: слева как во ВКонтакте на ПК, внизу как в Telegram на телефоне ---------- */
 let navSig='';
-const NAV=[{r:'home',t:'Курс',i:'route'},{r:'sim',t:'Тренажёр',i:'monitor'},{r:'games',t:'Игры',i:'gamepad'},{r:'dict',t:'Словарь',i:'book'},{r:'me',t:'Профиль',i:'user'}];
-const TAB_IX={home:0,lesson:0,play:0,sim:1,games:2,dict:3,me:4,auth:4,pay:4,admin:5};
+const NAV=[{r:'home',t:'Курс',i:'route'},{r:'sim',t:'Тренажёр',i:'monitor'},{r:'games',t:'Игры',i:'gamepad'},{r:'dict',t:'Словарь',i:'book'},{r:'me',t:'Профиль',i:'user'},{r:'chat',t:'Чаты',i:'message-square'},{r:'notifications',t:'Уведомления',i:'bell'}];
+const TAB_IX={home:0,lesson:0,play:0,sim:1,games:2,dict:3,me:4,auth:4,pay:4,user:4,chat:5,friends:5,notifications:6,admin:7};
 /* красный счётчик, как у непрочитанных в Telegram */
 function navBadge(r){
   if(!user()||r!=='games')return 0;
@@ -355,7 +355,7 @@ function chrome(R){
   const u=user(),s=STAT(),rk=rankOf(s.xp),guest=!u;
   const items=NAV.slice();
   if(isAdmin())items.push({r:'admin',t:'Админ',i:'shield'});
-  const act=({home:'home',lesson:'home',play:'home',sim:'sim',games:'games',dict:'dict',me:'me',auth:'me',pay:'me',admin:'admin'})[R.name]||'home';
+  const act=({home:'home',lesson:'home',play:'home',sim:'sim',games:'games',dict:'dict',me:'me',auth:'me',pay:'me',user:'me',chat:'chat',friends:'chat',notifications:'notifications',admin:'admin'})[R.name]||'home';
   const idx=Math.max(0,items.findIndex(x=>x.r===act));
   const href=r=>r==='home'?'#/':'#/'+r;
   const cell=(x,cls)=>`<a ${cls?`class="${cls}" `:''}href="${href(x.r)}" data-r="${x.r}"><span class="ti">${ic(x.i)}<b class="bd" hidden></b><span class="lkb">${ic('lock')}</span></span><span class="tl">${x.t}</span></a>`;
@@ -2249,7 +2249,7 @@ window.addEventListener('r1c-sub',()=>{
   if(n&&n!=='play'&&n!=='pay'){chrome(UI.R);render({quiet:true})}
 });
 const GUEST_OK={home:1,lesson:1,dict:1,auth:1,pay:1};
-const GATE_WHY={lesson:'Названия и теория доступны без входа.',play:'Тесты и практика открываются после входа.',sim:'Тренажёр открывается после входа.',games:'Игры открываются после входа.',dict:'Словарь доступен бесплатно.',me:'Профиль появится после входа.',pay:'Чтобы оформить подписку, войди или создай профиль.',admin:'Админ-панель — только для администратора.'};
+const GATE_WHY={chat:'Чаты и личные сообщения доступны после входа.',friends:'Друзья доступны после входа.',notifications:'Уведомления доступны после входа.',user:'Профили пользователей доступны после входа.',lesson:'Названия и теория доступны без входа.',play:'Тесты и практика открываются после входа.',sim:'Тренажёр открывается после входа.',games:'Игры открываются после входа.',dict:'Словарь доступен бесплатно.',me:'Профиль появится после входа.',pay:'Чтобы оформить подписку, войди или создай профиль.',admin:'Админ-панель — только для администратора.'};
 function ghostOut(old,dir,tab){
   try{
     const r=old.getBoundingClientRect(),g=old.cloneNode(true);
@@ -2310,6 +2310,10 @@ function render(o={}){
     case 'me':html=meView();break;
     case 'auth':html=authView();break;
     case 'admin':html=adminView();wide=true;break;
+    case 'chat':html='<div class="empty-note">Загрузка чатов…</div>';after=()=>{if(window.R1CSocialRoute)window.R1CSocialRoute()};break;
+    case 'friends':html='<div class="empty-note">Загрузка друзей…</div>';after=()=>{if(window.R1CSocialRoute)window.R1CSocialRoute()};break;
+    case 'notifications':html='<div class="empty-note">Загрузка уведомлений…</div>';after=()=>{if(window.R1CSocialRoute)window.R1CSocialRoute()};break;
+    case 'user':html='<div class="empty-note">Загрузка профиля…</div>';after=()=>{if(window.R1CSocialRoute)window.R1CSocialRoute()};break;
     default:html=notFound();
   }
   const v=$('#view');
