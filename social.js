@@ -86,6 +86,59 @@
     });
   }
 
+  /* ---------- список диалогов ---------- */
+  function renderDialogs() {
+    var view=document.getElementById('view'),u=getUser();if(!view)return;
+    if(!u){view.innerHTML='<div class="empty-note">Войдите, чтобы открыть чаты.<br><br><a class="btn pri" href="#/auth">Войти</a></div>';return;}
+    view.innerHTML='<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><h1 class="h-lg">Чаты</h1><a class="btn pri" href="#/friends" style="text-decoration:none">Найти пользователей</a></div><div class="card" style="margin:12px 0"><a href="#/chat/general" class="btn ghost block" style="text-decoration:none">💬 Общий чат</a></div><div id="dm-dialogs"><div class="empty-note">Загружаем диалоги…</div></div>';
+    var box=document.getElementById('dm-dialogs'),seq=0;
+    function load(){
+      if(!box||!document.getElementById('dm-dialogs')||location.hash!=='#/chat')return;
+      var current=++seq;
+      callApi(SOCIAL_URL,'dm_conversations',{myLogin:u.login}).then(function(r){
+        if(current!==seq||!document.getElementById('dm-dialogs'))return;
+        if(!r||!r.ok){box.innerHTML='<div class="empty-note">Не удалось загрузить диалоги: '+escapeHtml((r&&r.error)||'ошибка соединения')+'.</div>';return;}
+        var rows=r.conversations||[];
+        box.innerHTML=rows.length?rows.map(function(c){
+          var peer=String(c.login||'');return '<a href="#/chat/user/'+encodeURIComponent(peer)+'" class="card" style="display:block;margin:8px 0;padding:14px;color:inherit;text-decoration:none"><b>@'+escapeHtml(peer)+'</b><div class="mut sm" style="margin-top:5px">'+escapeHtml(c.lastMessage||'Открыть переписку')+'</div></a>';
+        }).join(''):'<div class="empty-note">Личных диалогов пока нет. Найдите пользователя и добавьте его в друзья.</div>';
+      }).catch(function(e){if(box)box.innerHTML='<div class="empty-note">Ошибка загрузки диалогов: '+escapeHtml(e.message||'сеть')+'</div>';});
+    }
+    load();if(_chatTimer)clearInterval(_chatTimer);_chatTimer=setInterval(load,CHAT_REFRESH);
+  }
+
+  /* ---------- личная переписка ---------- */
+  function renderDirectChat(peer) {
+    var view=document.getElementById('view'),u=getUser();if(!view)return;
+    peer=String(peer||'').trim().toLowerCase();
+    if(!u||!peer){view.innerHTML='<div class="empty-note">Не удалось открыть переписку.</div>';return;}
+    var hash='#/chat/user/'+encodeURIComponent(peer);
+    view.innerHTML='<a class="back" href="#/chat">← Ко всем чатам</a><h1 class="h-lg">Чат с @'+escapeHtml(peer)+'</h1><div class="card" style="padding:0;overflow:hidden;display:flex;flex-direction:column;height:calc(100vh - 260px);min-height:320px;max-height:640px"><div id="dm-messages" style="flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px;background:var(--card2)"><div class="empty-note">Загружаем сообщения…</div></div><div style="display:flex;border-top:1px solid var(--line);background:var(--card)"><input id="dm-input" type="text" maxlength="2000" placeholder="Написать сообщение…" style="flex:1;border:0;padding:14px;font:inherit;background:transparent;color:var(--ink)"><button id="dm-send" class="btn pri">➤</button></div></div>';
+    var box=document.getElementById('dm-messages'),input=document.getElementById('dm-input'),send=document.getElementById('dm-send'),seq=0;
+    function load(){
+      if(location.hash!==hash||!document.getElementById('dm-messages'))return;
+      var current=++seq;
+      callApi(SOCIAL_URL,'dm_list',{myLogin:u.login,otherLogin:peer}).then(function(r){
+        if(current!==seq||location.hash!==hash||!document.getElementById('dm-messages'))return;
+        if(!r||!r.ok){box.innerHTML='<div class="empty-note">Не удалось загрузить сообщения: '+escapeHtml((r&&r.error)||'ошибка сети')+'</div>';return;}
+        var rows=r.messages||[];
+        box.innerHTML=rows.map(function(m){var own=String(m.fromLogin).toLowerCase()===String(u.login).toLowerCase();return '<div style="align-self:'+(own?'flex-end':'flex-start')+';max-width:85%;padding:10px 13px;border-radius:12px;background:'+(own?'var(--acc)':'var(--card)')+';color:'+(own?'var(--acc-ink)':'var(--ink)')+';border:1px solid var(--line);overflow-wrap:anywhere"><div style="font-size:11px;opacity:.65;margin-bottom:4px">'+(own?'Вы':'@'+escapeHtml(peer))+'</div>'+escapeHtml(m.message||'')+'</div>';}).join('')||'<div class="empty-note">Сообщений пока нет.</div>';
+        box.scrollTop=box.scrollHeight;
+      }).catch(function(e){if(box)box.innerHTML='<div class="empty-note">Ошибка: '+escapeHtml(e.message||'сеть')+'</div>';});
+    }
+    function submit(){
+      var message=input.value.trim();if(!message)return;
+      send.disabled=true;
+      callApi(SOCIAL_URL,'dm_send',{fromLogin:u.login,toLogin:peer,message:message}).then(function(r){
+        send.disabled=false;
+        if(r&&r.ok){input.value='';load();}
+        else alert(r&&r.error==='not_friends'?'Личные сообщения доступны только после принятия заявки в друзья.':'Не удалось отправить сообщение: '+((r&&r.error)||'ошибка сети'));
+      }).catch(function(){send.disabled=false;alert('Не удалось отправить сообщение. Проверьте соединение.');});
+    }
+    send.addEventListener('click',submit);input.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();submit();}});
+    load();if(_chatTimer)clearInterval(_chatTimer);_chatTimer=setInterval(load,CHAT_REFRESH);
+  }
+
   /* ---------- страница чата ---------- */
   function renderChatPage() {
     var view = document.getElementById('view');
