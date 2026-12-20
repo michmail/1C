@@ -20,7 +20,7 @@ objects.forEach((o,i)=>{if(!o||typeof o!=='object'){issues.push('Объект �
 const docs=Array.isArray(c.documents)?c.documents:[];docs.forEach(d=>{if(d.typeId&&!ids.has(d.typeId))issues.push('Документ «'+(d.number||d.id)+'» ссылается на отсутствующий вид документа.')});
 const records=c.records&&typeof c.records==='object'?c.records:{};Object.keys(records).forEach(id=>{if(!ids.has(id))warnings.push('Есть данные без объекта-владельца: '+id)});
 return{issues,warnings,objects:objects.length,docs:docs.length,registers:objects.filter(o=>['regInfo','regAccum'].includes(o.folder)).length,records:Object.values(records).reduce((n,x)=>n+(Array.isArray(x)?x.length:0),0)}}
-function install(){if(!$('#os')||!$('#app-launch'))return;
+function install(){if(!$('#os')||!$('#app-launch')||document.body.classList.contains('gated'))return;
 const st=document.createElement('style');st.id='lab-enhance-style';st.textContent=\`
 #lab-tools{position:fixed;z-index:1800;right:10px;top:10px;display:flex;gap:5px;font:12px system-ui}
 #lab-tools button{border:1px solid #aeb8c6;background:#fff;color:#202633;border-radius:8px;padding:7px 9px;box-shadow:0 2px 8px #0002}
