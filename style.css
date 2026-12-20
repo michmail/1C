@@ -1197,3 +1197,13 @@ html[data-skin="vk"] .tabs-row button{border-radius:12px}
 .case-explain.good{border:1px solid var(--grn)}.case-explain.bad{border:1px solid var(--warn)}
 .case-explain p{font-size:14px;color:var(--ink2)}
 @media(max-width:520px){.academy-hero{padding:18px}.path-lesson{grid-template-columns:24px minmax(0,1fr)}.path-lesson small{grid-column:2}.review-stats{gap:5px}.review-stats>div{padding:9px}}
+
+.game-passport{display:grid;grid-template-columns:58px minmax(0,1fr) auto;align-items:center;gap:14px;padding:17px;margin:14px 0;border-radius:20px;border:1.5px solid var(--line);background:linear-gradient(120deg,color-mix(in srgb,var(--acc) 18%,var(--card)),var(--card))}
+.passport-emblem{width:54px;height:54px;border-radius:17px;display:grid;place-items:center;background:var(--card);font-size:30px}
+.passport-main{min-width:0}.passport-kicker{font-size:10px;font-weight:900;letter-spacing:.13em;color:var(--mut)}
+.passport-main h2{font-size:22px;margin:2px 0}.passport-main p,.passport-main small{font-size:12px;color:var(--mut)}
+.passport-progress{height:6px;border-radius:99px;background:var(--card2);overflow:hidden;margin:8px 0 4px}
+.passport-progress i{display:block;height:100%;background:var(--acc);border-radius:inherit}
+.passport-best{display:grid;text-align:center;padding-left:12px;border-left:1px solid var(--line)}
+.passport-best b{font-size:23px}.passport-best small{font-size:10px;color:var(--mut);max-width:70px}
+@media(max-width:520px){.game-passport{grid-template-columns:44px minmax(0,1fr);gap:10px;padding:13px}.passport-emblem{width:42px;height:42px;font-size:23px}.passport-best{grid-column:2;display:flex;align-items:center;gap:6px;border:0;padding:0;text-align:left}.passport-best b{font-size:16px}}
