@@ -139,7 +139,19 @@ const BUILTIN_TYPES = ['Строка','Число','Дата','Булево','Х
 
 /* ───────────── состояние ───────────── */
 const KEY = 'r1c_trainer_config';
+const BASES_KEY = 'r1c_trainer_bases';
+const ACTIVE_BASE_KEY = 'r1c_trainer_active_base';
 let config = LS.get(KEY,null) || {};
+let baseRegistry = LS.get(BASES_KEY,null);
+if(!Array.isArray(baseRegistry) || !baseRegistry.length){
+  baseRegistry = [{id:'base_default',name:config.name||'Учебная база',data:JSON.parse(JSON.stringify(config)),updatedAt:new Date().toISOString()}];
+  LS.set(BASES_KEY,baseRegistry);
+}
+let activeBaseId = LS.get(ACTIVE_BASE_KEY,baseRegistry[0].id);
+if(!baseRegistry.some(b=>b.id===activeBaseId)) activeBaseId=baseRegistry[0].id;
+const activeBase = baseRegistry.find(b=>b.id===activeBaseId);
+if(activeBase && activeBase.data && typeof activeBase.data==='object') config=JSON.parse(JSON.stringify(activeBase.data));
+let selectedBaseId = activeBaseId;
 function snap(){ return JSON.parse(JSON.stringify({objects:config.objects,enums:config.enums})); }
 function defTab(){ return [{name:'СписокТоваров',synonym:'Список товаров',attributes:[{name:'Товар',synonym:'Товар',type:'СправочникСсылка.Товары'},{name:'Количество',synonym:'Количество',type:'Число'}]}]; }
 function normObj(o){
@@ -169,7 +181,88 @@ function normCfg(){
   Object.keys(config.records).forEach(k=>config.records[k].forEach(r=>{ if(!r.id) r.id=uid('r'); r.vals=r.vals||{}; r.tabs=r.tabs||{}; }));
   if(!config.db) config.db = snap();
 }
-function save(){ LS.set(KEY,config); }
+function save(){
+  LS.set(KEY,config);
+  let b=baseRegistry.find(x=>x.id===activeBaseId);
+  if(!b){ b={id:activeBaseId,name:config.name||'Учебная база',data:{}}; baseRegistry.push(b); }
+  b.name=config.name||b.name||'Учебная база';
+  b.data=JSON.parse(JSON.stringify(config));
+  b.updatedAt=new Date().toISOString();
+  LS.set(BASES_KEY,baseRegistry);
+  LS.set(ACTIVE_BASE_KEY,activeBaseId);
+}
+function freshBase(name){
+  return {name:name||'Новая учебная база',objects:[],documents:[],records:{},registers:{},enums:{},db:{objects:[],enums:{}}};
+}
+function renderLauncherBases(){
+  const list=$('.llist');
+  if(!list) return;
+  list.innerHTML=baseRegistry.map(b=>`<div class="lrow${b.id===selectedBaseId?' sel':''}" data-lrow="${esc(b.id)}"><div class="lic">${ico('root',32)}</div><div class="ltx"><b>${esc(b.name)}</b><span>${b.id===activeBaseId?'Текущая информационная база':'Локальная учебная база'}</span></div></div>`).join('');
+}
+async function activateBase(id){
+  const next=baseRegistry.find(b=>b.id===id);
+  if(!next) return false;
+  if(id===activeBaseId){ selectedBaseId=id; renderLauncherBases(); return true; }
+  if(S.front!=='launch'){ msg('Для переключения информационной базы сначала вернись в окно запуска.'); return false; }
+  if(S.apps.cfg){ await closeApp('cfg'); if(S.apps.cfg) return false; }
+  if(S.apps.ep){ await closeApp('ep'); if(S.apps.ep) return false; }
+  const fresh=baseRegistry.find(b=>b.id===id);
+  if(!fresh) return false;
+  activeBaseId=id; selectedBaseId=id;
+  config=JSON.parse(JSON.stringify(fresh.data||freshBase(fresh.name)));
+  normCfg(); save(); updateTitles(); renderLauncherBases();
+  return true;
+}
+async function addBase(){
+  const name=await askText('Добавление информационной базы','Наименование новой базы','Новая учебная база');
+  if(name==null) return;
+  const clean=String(name).trim();
+  if(!clean){ msg('Укажи наименование информационной базы.',{icon:'w'}); return; }
+  const b={id:uid('base'),name:clean,data:freshBase(clean),updatedAt:new Date().toISOString()};
+  baseRegistry.push(b); save();
+  await activateBase(b.id);
+  msg('Учебная база «'+clean+'» создана.');
+}
+async function renameBase(){
+  const b=baseRegistry.find(x=>x.id===selectedBaseId); if(!b) return;
+  const name=await askText('Переименование информационной базы','Новое наименование',b.name);
+  if(name==null) return;
+  const clean=String(name).trim();
+  if(!clean){ msg('Наименование не может быть пустым.',{icon:'w'}); return; }
+  b.name=clean;
+  if(b.data && typeof b.data==='object') b.data.name=clean;
+  if(b.id===activeBaseId){ config.name=clean; save(); updateTitles(); }
+  else LS.set(BASES_KEY,baseRegistry);
+  renderLauncherBases();
+  msg('Информационная база переименована.');
+}
+async function duplicateBase(){
+  const source=baseRegistry.find(x=>x.id===selectedBaseId); if(!source) return;
+  const name=await askText('Копирование информационной базы','Наименование копии',source.name+' — копия');
+  if(name==null) return;
+  const clean=String(name).trim();
+  if(!clean){ msg('Наименование не может быть пустым.',{icon:'w'}); return; }
+  const data=JSON.parse(JSON.stringify(source.data||freshBase(source.name)));
+  data.name=clean;
+  const b={id:uid('base'),name:clean,data,updatedAt:new Date().toISOString()};
+  baseRegistry.push(b); LS.set(BASES_KEY,baseRegistry);
+  selectedBaseId=b.id; renderLauncherBases();
+  msg('Создана копия базы «'+clean+'».');
+}
+async function deleteBase(){
+  const b=baseRegistry.find(x=>x.id===selectedBaseId); if(!b) return;
+  if(baseRegistry.length===1){ msg('Нельзя удалить последнюю информационную базу.'); return; }
+  const answer=await ask('Удалить информационную базу «'+b.name+'»? Все сохранённые в ней учебные данные будут удалены.',{title:'Удаление информационной базы',icon:'w'});
+  if(answer!==0) return;
+  baseRegistry=baseRegistry.filter(x=>x.id!==b.id);
+  if(b.id===activeBaseId){
+    activeBaseId=baseRegistry[0].id;
+    config=JSON.parse(JSON.stringify(baseRegistry[0].data||freshBase(baseRegistry[0].name)));
+    normCfg(); save(); updateTitles();
+  } else LS.set(BASES_KEY,baseRegistry);
+  selectedBaseId=activeBaseId; renderLauncherBases();
+  msg('Информационная база удалена.');
+}
 normCfg();
 
 /* ───────────── портативная информационная база ───────────── */
@@ -451,28 +544,41 @@ function buildLauncher(){
   host.innerHTML = `<div class="launch-bg"><div class="lwin">
     <div class="lcap"><span class="ai">${ico('root',16)}</span><span class="at">Запуск 1С:Предприятия</span></div>
     <div class="lbody">
-      <div class="llist"><div class="lrow sel" data-lrow="1"><div class="lic">${ico('root',32)}</div><div class="ltx"><b>${esc(config.name)}</b><span>File="C:\\1C\\${esc(config.name)}";</span></div></div></div>
+      <div class="llist" aria-label="Информационные базы"></div>
       <div class="lbtns">
         <button class="lbtn" data-l="ent"><u>1</u>С:Предприятие</button>
         <button class="lbtn" data-l="cfg"><u>К</u>онфигуратор</button>
         <button class="lbtn" data-l="add"><u>Д</u>обавить...</button>
         <button class="lbtn" data-l="chg"><u>И</u>зменить...</button>
+        <button class="lbtn" data-l="copy">Копировать...</button>
         <button class="lbtn" data-l="del"><u>У</u>далить</button>
         <button class="lbtn" data-l="set"><u>Н</u>астройка...</button>
         <button class="lbtn" data-l="ext">Вы<u>х</u>од</button>
       </div>
     </div>
-    <div class="lfoot">Версия платформы: 8.3 (учебная). Информационная база: ${esc(config.name)}</div></div></div>`;
+    <div class="lfoot">Учебные базы хранятся локально в этом браузере. Экспорт и импорт учебной базы доступны в Конфигураторе.</div></div></div>`;
+  renderLauncherBases();
 }
 document.addEventListener('click',e=>{
+  const row=e.target.closest('[data-lrow]');
+  if(row){ selectedBaseId=row.dataset.lrow; renderLauncherBases(); return; }
   const b = e.target.closest('[data-l]'); if(!b) return;
   const k = b.dataset.l;
-  if(k==='ent') openApp('ep');
-  else if(k==='cfg') openApp('cfg');
-  else if(k==='ext') msg('Это учебный тренажёр: окно закрыть нельзя. Запускай «Конфигуратор» или «1С:Предприятие».',{title:'Запуск 1С:Предприятия'});
-  else msg('В учебной версии доступна одна информационная база: «'+config.name+'».',{title:'Запуск 1С:Предприятия'});
+  if(k==='ent'||k==='cfg'){
+    Promise.resolve(activateBase(selectedBaseId)).then(ok=>{ if(ok) openApp(k==='ent'?'ep':'cfg'); });
+  }
+  else if(k==='add') addBase();
+  else if(k==='chg') renameBase();
+  else if(k==='copy') duplicateBase();
+  else if(k==='del') deleteBase();
+  else if(k==='ext') msg('Это учебный тренажёр: окно закрыть нельзя. Закрой вкладку браузера, чтобы выйти.',{title:'Запуск 1С:Предприятия'});
+  else if(k==='set') msg('Настройки запуска будут добавлены в следующем этапе лаборатории.',{title:'Настройка запуска'});
 });
-document.addEventListener('dblclick',e=>{ if(e.target.closest('[data-lrow]')) openApp('ep'); });
+document.addEventListener('dblclick',e=>{
+  const row=e.target.closest('[data-lrow]'); if(!row) return;
+  selectedBaseId=row.dataset.lrow;
+  Promise.resolve(activateBase(selectedBaseId)).then(ok=>{ if(ok) openApp('ep'); });
+});
 
 /* ───────────── панель сообщений (Конфигуратор) ───────────── */
 const MSGS = [];

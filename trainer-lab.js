@@ -1,0 +1,48 @@
+(()=>{'use strict';
+const KEY='r1c_trainer_config',BASES='r1c_trainer_bases',ACTIVE='r1c_trainer_active_base',HIST='r1c_trainer_history_v1';
+const $=(s,r=document)=>r.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const read=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch(_){return d}};
+let hist=read(HIST,{undo:[],redo:[]});if(!hist||!Array.isArray(hist.undo)||!Array.isArray(hist.redo))hist={undo:[],redo:[]};
+let busy=false;const originalSet=Storage.prototype.setItem;
+Storage.prototype.setItem=function(k,v){if(k===KEY&&!busy){try{const old=localStorage.getItem(KEY);if(old&&old!==String(v)){hist.undo.push(old);if(hist.undo.length>25)hist.undo.shift();hist.redo=[];busy=true;originalSet.call(localStorage,HIST,JSON.stringify(hist));busy=false}}catch(_){busy=false}}return originalSet.call(this,k,v)};
+function restore(snapshot,direction){if(!snapshot)return;const current=localStorage.getItem(KEY);if(direction==='undo')hist.redo.push(current);else hist.undo.push(current);busy=true;originalSet.call(localStorage,KEY,snapshot);const bases=read(BASES,[]),active=localStorage.getItem(ACTIVE),b=Array.isArray(bases)?bases.find(x=>x.id===active):null;if(b){try{b.data=JSON.parse(snapshot);b.name=b.data.name||b.name;b.updatedAt=new Date().toISOString();originalSet.call(localStorage,BASES,JSON.stringify(bases))}catch(_){}}originalSet.call(localStorage,HIST,JSON.stringify(hist));busy=false;location.reload()}
+const db=()=>read(KEY,{}),progress=()=>read('r1c_lab_progress_v1',{});
+const labs=[
+{id:'catalog',title:'Создай первый справочник',desc:'В Конфигураторе добавь справочник «Товары».',hint:'Конфигуратор → Справочники → Добавить. Назови объект «Товары».',xp:30,check:c=>(c.objects||[]).some(o=>o.folder==='catalogs'&&/товар/i.test(o.name||''))},
+{id:'attr',title:'Добавь реквизиты',desc:'Создай минимум два реквизита в одном справочнике.',hint:'Открой свойства справочника → Реквизиты → Добавить. Например: Артикул и Цена.',xp:35,check:c=>(c.objects||[]).some(o=>o.folder==='catalogs'&&(o.attributes||[]).length>=2)},
+{id:'doc',title:'Создай документ',desc:'Добавь документ «ПоступлениеТоваров».',hint:'Конфигуратор → Документы → Добавить. Имя: ПоступлениеТоваров.',xp:40,check:c=>(c.objects||[]).some(o=>o.folder==='docs'&&/поступлен/i.test(o.name||''))},
+{id:'register',title:'Добавь регистр',desc:'Создай регистр сведений или накопления.',hint:'Конфигуратор → Регистры сведений или Регистры накопления → Добавить.',xp:45,check:c=>(c.objects||[]).some(o=>['regInfo','regAccum'].includes(o.folder))},
+{id:'data',title:'Заполни базу',desc:'Создай минимум три элемента справочника.',hint:'Запусти 1С:Предприятие, открой справочник и добавь три элемента.',xp:50,check:c=>Object.values(c.records||{}).some(x=>Array.isArray(x)&&x.length>=3)},
+{id:'posting',title:'Проведи документ',desc:'Создай и проведи учебный документ.',hint:'Открой документ, заполни обязательные поля и нажми «Провести».',xp:60,check:c=>(c.documents||[]).some(d=>d.posted===true)}
+];
+function audit(){const c=db(),issues=[],warnings=[],objects=Array.isArray(c.objects)?c.objects:[],ids=new Map(),names=new Set();
+objects.forEach((o,i)=>{if(!o||typeof o!=='object'){issues.push('Объект №'+(i+1)+' имеет неверный формат.');return}if(!o.id)issues.push('У объекта «'+(o.name||'без имени')+'» отсутствует ID.');else if(ids.has(o.id))issues.push('Повторяется ID объекта «'+(o.name||o.id)+'».');else ids.set(o.id,o);const n=String(o.name||'').trim().toLowerCase();if(!n)issues.push('У объекта не заполнено имя.');else if(names.has(n))warnings.push('Повторяется имя объекта «'+o.name+'».');else names.add(n);const attrs=Array.isArray(o.attributes)?o.attributes:[],an=new Set();attrs.forEach(a=>{const k=String(a&&a.name||'').trim().toLowerCase();if(!k)issues.push('В объекте «'+(o.name||o.id)+'» есть реквизит без имени.');else if(an.has(k))issues.push('Повторяется реквизит «'+a.name+'» в объекте «'+o.name+'».');else an.add(k)})});
+const docs=Array.isArray(c.documents)?c.documents:[];docs.forEach(d=>{if(d.typeId&&!ids.has(d.typeId))issues.push('Документ «'+(d.number||d.id)+'» ссылается на отсутствующий вид документа.')});
+const records=c.records&&typeof c.records==='object'?c.records:{};Object.keys(records).forEach(id=>{if(!ids.has(id))warnings.push('Есть данные без объекта-владельца: '+id)});
+return{issues,warnings,objects:objects.length,docs:docs.length,registers:objects.filter(o=>['regInfo','regAccum'].includes(o.folder)).length,records:Object.values(records).reduce((n,x)=>n+(Array.isArray(x)?x.length:0),0)}}
+function install(){if(!$('#os')||!$('#app-launch')||document.body.classList.contains('gated'))return;
+const st=document.createElement('style');st.id='lab-enhance-style';st.textContent=`
+#lab-tools{position:fixed;z-index:1800;right:10px;top:10px;display:flex;gap:5px;font:12px system-ui}
+#lab-tools button{border:1px solid #aeb8c6;background:#fff;color:#202633;border-radius:8px;padding:7px 9px;box-shadow:0 2px 8px #0002}
+#lab-panel{position:fixed;z-index:1801;inset:0;background:#11182799;display:none;align-items:center;justify-content:center;padding:12px;font:14px/1.45 system-ui;color:#202633}
+#lab-panel.open{display:flex}#lab-panel .card{width:min(720px,100%);max-height:86dvh;overflow:auto;background:#fff;border-radius:16px;box-shadow:0 18px 70px #0005}
+#lab-panel header{position:sticky;top:0;background:#fff;padding:15px;border-bottom:1px solid #e5e7eb;display:flex;gap:10px;align-items:center}
+#lab-panel h2{font-size:18px;margin:0;flex:1}#lab-panel button{cursor:pointer}
+#lab-panel .body{padding:14px}#lab-panel .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+#lab-panel .task{border:1px solid #e1e5eb;border-radius:12px;padding:11px;display:flex;flex-direction:column;gap:6px}
+#lab-panel .task.done{border-color:#65b88a;background:#f0fbf4}#lab-panel p{font-size:12px;color:#586273;margin:0}
+#lab-panel .task button,#lab-panel .action{border:0;background:#202a3a;color:#fff;border-radius:8px;padding:8px;text-align:left}
+#lab-panel .summary,.report{background:#f3f6fa;border-radius:10px;padding:10px;margin-bottom:10px}
+#lab-panel .bad{background:#fff0ef;color:#a52a21}#lab-panel .good{background:#edfaf1;color:#176b3b}
+@media(max-width:520px){#lab-tools{right:5px;top:5px;gap:3px}#lab-tools button{padding:6px;font-size:11px}#lab-panel .grid{grid-template-columns:1fr}}
+`;document.head.appendChild(st);
+const p=document.createElement('div');p.id='lab-panel';p.innerHTML='<section class="card" role="dialog" aria-modal="true"><header><h2>Виртуальная лаборатория · инструменты</h2><button data-close>Закрыть</button></header><div class="body" id="lab-content"></div></section>';document.body.appendChild(p);
+const bar=document.createElement('div');bar.id='lab-tools';bar.innerHTML='<button data-open>Лаборатория</button><button data-undo title="Отменить последнее сохранение">↶</button><button data-redo title="Повторить отменённое">↷</button><button data-audit>Проверка</button>';document.body.appendChild(bar);
+const content=$('#lab-content');
+function render(){const c=db(),passed=labs.filter(x=>x.check(c)).length;content.innerHTML='<div class="summary"><b>'+passed+' / '+labs.length+'</b><br>Практические задания для активной учебной базы. Проверка выполняется по сохранённой конфигурации.</div><div class="grid">'+labs.map(x=>{const ok=x.check(c);return '<article class="task '+(ok?'done':'')+'"><b>'+(ok?'✓ ':'')+esc(x.title)+'</b><p>'+esc(x.desc)+'</p><small>'+x.xp+' XP · '+(ok?'Выполнено':'Не выполнено')+'</small><button data-hint="'+x.id+'">Как выполнить</button></article>'}).join('')+'</div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px"><button class="action" data-check>Проверить задания</button><button class="action" data-audit>Диагностика конфигурации</button></div><div id="lab-report"></div>'}
+function showAudit(){const a=audit(),r=$('#lab-report');r.innerHTML='<h3>Диагностика конфигурации</h3><div class="report good">Объектов: '+a.objects+' · документов: '+a.docs+' · регистров: '+a.registers+' · элементов: '+a.records+'</div>'+a.issues.map(x=>'<div class="report bad">Ошибка: '+esc(x)+'</div>').join('')+a.warnings.map(x=>'<div class="report">Предупреждение: '+esc(x)+'</div>').join('')+(a.issues.length||a.warnings.length?'':'<div class="report good">Базовые проверки не нашли проблем.</div>')}
+bar.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.hasAttribute('data-open')){render();p.classList.add('open')}if(b.hasAttribute('data-undo')){if(!hist.undo.length){alert('Пока нечего отменять.');return}restore(hist.undo.pop(),'undo')}if(b.hasAttribute('data-redo')){if(!hist.redo.length){alert('Нет действий для повтора.');return}restore(hist.redo.pop(),'redo')}if(b.hasAttribute('data-audit')){render();p.classList.add('open');showAudit()}});
+p.addEventListener('click',e=>{if(e.target===p||e.target.closest('[data-close]'))p.classList.remove('open');const h=e.target.closest('[data-hint]');if(h){const x=labs.find(z=>z.id===h.dataset.hint);if(x)alert(x.hint)}if(e.target.closest('[data-check]')){const c=db(),done=read('r1c_lab_progress_v1',{});labs.forEach(x=>{if(x.check(c))done[x.id]=true});localStorage.setItem('r1c_lab_progress_v1',JSON.stringify(done));render();$('#lab-report').innerHTML='<div class="report good">Проверка завершена. Отмеченные задания сохраняются на этом устройстве.</div>'}if(e.target.closest('[data-audit]'))showAudit()});
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',install,{once:true});else install();
+})();
