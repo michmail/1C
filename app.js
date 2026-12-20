@@ -348,8 +348,8 @@ function go(to){
 
 /* ---------- меню: слева как во ВКонтакте на ПК, внизу как в Telegram на телефоне ---------- */
 let navSig='';
-const NAV=[{r:'sim',t:'Тренажёр',i:'monitor',paid:1},{r:'games',t:'Игры',i:'gamepad',paid:1},{r:'dict',t:'Словарь',i:'book'},{r:'home',t:'Главная',i:'route'},{r:'rating',t:'Рейтинг',i:'trophy',login:1},{r:'me',t:'Профиль',i:'user'},{r:'chat',t:'Чаты',i:'chat',login:1},{r:'notifications',t:'Уведомления',i:'bell',login:1}];
-const TAB_IX={sim:0,games:1,dict:2,home:3,lesson:3,play:3,rating:4,me:5,auth:5,pay:5,user:5,chat:6,friends:6,notifications:7,admin:8};
+const NAV=[{r:'sim',t:'Тренажёр',i:'monitor',paid:1},{r:'games',t:'Игры',i:'gamepad',paid:1},{r:'home',t:'Главная',i:'route'},{r:'dict',t:'Словарь',i:'book'},{r:'chat',t:'Чаты',i:'chat',login:1},{r:'me',t:'Профиль',i:'user'}];
+const TAB_IX={sim:0,games:1,home:2,lesson:2,play:2,dict:3,chat:4,friends:4,notifications:4,me:5,auth:5,pay:5,user:5,admin:6};
 /* красный счётчик, как у непрочитанных в Telegram */
 function navBadge(r){
   if(!user()||r!=='games')return 0;
@@ -358,8 +358,9 @@ function navBadge(r){
 function chrome(R){
   const u=user(),s=STAT(),rk=rankOf(s.xp),guest=!u;
   const items=NAV.filter(x=>(!x.login||!!u)&&(!x.paid||hasSub()));
-  const sideItems=items.concat(isAdmin()?[{r:'admin',t:'Админ',i:'shield'}]:[]);
-  const act=({home:'home',lesson:'home',play:'home',sim:'sim',games:'games',dict:'dict',rating:'rating',me:'me',auth:'me',pay:'me',user:'me',chat:'chat',friends:'chat',notifications:'notifications',admin:'admin'})[R.name]||'home';
+  if(isAdmin())items.push({r:'admin',t:'Админ',i:'shield'});
+  const sideItems=items;
+  const act=({home:'home',lesson:'home',play:'home',sim:'sim',games:'games',dict:'dict',rating:'rating',me:'me',auth:'me',pay:'me',user:'me',chat:'chat',friends:'chat',notifications:'chat',admin:'admin'})[R.name]||'home';
   const idx=Math.max(0,items.findIndex(x=>x.r===act));
   const href=r=>r==='home'?'#/':'#/'+r;
   const cell=(x,cls)=>`<a ${cls?`class="${cls}" `:''}href="${href(x.r)}" data-r="${x.r}"><span class="ti">${ic(x.i)}<b class="bd" hidden></b><span class="lkb">${ic('lock')}</span></span><span class="tl">${x.t}</span></a>`;
