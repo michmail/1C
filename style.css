@@ -1128,3 +1128,12 @@ html[data-skin="vk"] .tabs-row button{border-radius:12px}
  .gm-list{grid-template-columns:1fr}
  .games-tools{margin-top:14px}
 }
+
+.week-card{margin:12px 0;padding:15px}
+.week-bars{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;margin-top:14px}
+.week-day{display:flex;flex-direction:column;align-items:center;gap:5px;min-width:0}
+.week-track{height:56px;width:100%;max-width:28px;display:flex;align-items:flex-end;justify-content:center;overflow:hidden;border-radius:9px;background:var(--card2)}
+.week-track i{display:block;width:100%;min-height:3px;border-radius:8px;background:linear-gradient(180deg,var(--acc),color-mix(in srgb,var(--acc) 65%,var(--blu)));transition:height .25s}
+.week-day b{font:700 11px var(--f-b);color:var(--mut)}
+.week-day small{font:600 10px var(--f-b);color:var(--ink2)}
+@media(max-width:480px){.week-bars{gap:5px}.week-track{height:46px}.week-card{padding:12px}}
