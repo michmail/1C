@@ -230,6 +230,7 @@ async function renameBase(){
   const clean=String(name).trim();
   if(!clean){ msg('Наименование не может быть пустым.',{icon:'w'}); return; }
   b.name=clean;
+  if(b.data && typeof b.data==='object') b.data.name=clean;
   if(b.id===activeBaseId){ config.name=clean; save(); updateTitles(); }
   else LS.set(BASES_KEY,baseRegistry);
   renderLauncherBases();
