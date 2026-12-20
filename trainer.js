@@ -204,8 +204,8 @@ async function activateBase(id){
   if(!next) return false;
   if(id===activeBaseId){ selectedBaseId=id; renderLauncherBases(); return true; }
   if(S.front!=='launch'){ msg('Для переключения информационной базы сначала вернись в окно запуска.'); return false; }
-  if(S.apps.cfg && !(await closeApp('cfg'))) return false;
-  if(S.apps.ep && !(await closeApp('ep'))) return false;
+  if(S.apps.cfg){ await closeApp('cfg'); if(S.apps.cfg) return false; }
+  if(S.apps.ep){ await closeApp('ep'); if(S.apps.ep) return false; }
   const fresh=baseRegistry.find(b=>b.id===id);
   if(!fresh) return false;
   activeBaseId=id; selectedBaseId=id;
