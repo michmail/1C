@@ -885,7 +885,7 @@ async function authGo(btn){
 }
 
 /* ---------- админка ---------- */
-const ADM=[['over','Обзор'],['analytics','Аналитика'],['users','Пользователи'],['health','Проверка курса'],['announce','Объявление'],['activity','Активность'],['tools','Инструменты'],['course','Курс'],['access','Доступ'],['logs','Журнал'],['sync','Перенос'],['materials','Материалы']];
+const ADM=[['over','Обзор'],['analytics','Аналитика'],['users','Пользователи'],['health','Проверка курса'],['announce','Объявление'],['activity','Активность'],['tools','Инструменты'],['course','Курс'],['access','Доступ'],['logs','Журнал'],['sync','Перенос'],['materials','Материалы'],['badges','Достижения']];
 function admUsersHTML(){
   const q=UI.admQuery.trim().toLowerCase();
   return DB.users.filter(x=>!q||x.name.toLowerCase().includes(q)||x.login.toLowerCase().includes(q)).map(x=>{
@@ -929,6 +929,16 @@ function admBody(){
   if(t==='activity')return adminActivity();
   if(t==='tools')return adminTools();
   if(t==='materials')return `<div class="card"><h2>Учебные материалы для ИИ</h2><p class="mut">Загрузи PDF, Word (.docx) или TXT через окно ИИ. Администратор сможет получить по документу черновик теста.</p>${aiUploadButton('Выбрать документ')}<p class="mut sm" style="margin-top:12px">Автоматическая публикация готовых уроков в курс пока не подключена.</p></div>`;
+  if(t==='badges'){
+    const target=DB.users.find(x=>x.id===UI.badgeUser)||user()||DB.users[0];
+    if(!target)return '<div class="card">Пользователей пока нет.</div>';
+    UI.badgeUser=target.id;
+    const st=DB.stats[target.id]||(DB.stats[target.id]={}),have=st.bg||{};
+    return `<div class="card"><h2>Выдача достижений</h2><p class="mut">Выбери аккаунт и выдай достижение вручную. Оно сразу появится в профиле с настоящей иконкой. Можно также снять его для повторной проверки.</p>
+    <div class="fld"><label for="adm-badge-user">Аккаунт</label><select class="inp" id="adm-badge-user" data-chg="badge-user">${DB.users.map(x=>`<option value="${esc(x.id)}" ${x.id===target.id?'selected':''}>${esc(x.name)} (@${esc(x.login)})</option>`).join('')}</select></div>
+    <div class="stack" style="gap:8px">${BADGES.map(b=>{const on=!!have[b.id];return `<div class="row between" style="gap:12px;padding:10px 0;border-bottom:1px solid var(--line)"><div class="row" style="gap:10px;min-width:0"><span style="font-size:25px">${b.e}</span><div style="min-width:0"><b>${esc(b.t)}</b><div class="mut sm">${esc(b.d)}</div></div></div><button class="btn sm ${on?'ghost':'pri'}" data-act="adm-badge-toggle" data-id="${esc(b.id)}" data-user="${esc(target.id)}">${on?'Снять':'Выдать'}</button></div>`}).join('')}</div>
+    <button class="btn ghost sm" style="margin-top:12px" data-act="adm-badge-clear" data-user="${esc(target.id)}">Снять все достижения</button></div>`;
+  }
   if(t==='over'){
     const nq=LESSONS.reduce((a,x)=>a+x.l.test.length,0);
     const pass=Object.keys(DB.progress).reduce((a,k)=>a+Object.values(DB.progress[k]).filter(p=>p.pass).length,0);
@@ -2587,6 +2597,17 @@ const ACT={
   'auth-go':el=>authGo(el),
 
   'adm-tab':el=>{UI.admTab=el.dataset.k;markOn(el);$('#admbody').innerHTML=admBody()},
+  'adm-badge-toggle':el=>{
+    if(!isAdmin())return;
+    const u=DB.users.find(x=>x.id===el.dataset.user),b=BADGES.find(x=>x.id===el.dataset.id);if(!u||!b)return;
+    const st=DB.stats[u.id]||(DB.stats[u.id]={});st.bg=st.bg||{};
+    if(st.bg[b.id])delete st.bg[b.id];else st.bg[b.id]=Date.now();
+    save();$('#admbody').innerHTML=admBody();toast(st.bg[b.id]?'Достижение выдано':'Достижение снято');
+  },
+  'adm-badge-clear':el=>{
+    if(!isAdmin())return;const u=DB.users.find(x=>x.id===el.dataset.user);if(!u)return;
+    const st=DB.stats[u.id]||(DB.stats[u.id]={});st.bg={};save();$('#admbody').innerHTML=admBody();toast('Все достижения сняты');
+  },
   'game-filter':el=>{UI.gameCat=el.dataset.k;$('#game-filters button').forEach(b=>b.classList.toggle('on',b===el));$('#games-list').innerHTML=gamesCardsHTML()},
   'game-fav':el=>{const a=gameFavs(),id=el.dataset.id,i=a.indexOf(id);if(i>=0)a.splice(i,1);else a.push(id);LS.set('r1c_game_favs_'+uid(),a);$('#games-list').innerHTML=gamesCardsHTML();toast(i>=0?'Убрано из избранного':'Добавлено в избранное')},
   'quick-search':()=>openSheet(`<div class="quick-search"><h3>Быстрый поиск</h3><p class="mut">Найди урок, термин или раздел сайта.</p><input class="inp" id="quick-q" type="search" placeholder="Например: справочник, цикл, регистр" autocomplete="off"><div id="quick-results" class="quick-results"><div class="empty-note">Начни вводить запрос.</div></div></div>`),
@@ -2696,7 +2717,7 @@ document.addEventListener('input',e=>{
 document.addEventListener('change',e=>{
   const t=e.target,k=t.dataset&&t.dataset.chg;
   if(k==='avatar'&&t.files&&t.files[0]){setAvatar(t.files[0]);t.value=''}
-  else if(k==='role'){
+  else if(k==='badge-user'){UI.badgeUser=t.value;$('#admbody').innerHTML=admBody()}\n  else if(k==='role'){
     const u=DB.users.find(x=>x.id===t.dataset.id);if(!u)return;
     if(u.id===DB.session&&t.value!=='admin'){t.value='admin';return toast('Снять права с самого себя нельзя')}
     if(u.role==='admin'&&t.value!=='admin'&&DB.users.filter(x=>x.role==='admin').length<2){t.value='admin';return toast('Нужен хотя бы один администратор')}
