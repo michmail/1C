@@ -21,7 +21,7 @@ const docs=Array.isArray(c.documents)?c.documents:[];docs.forEach(d=>{if(d.typeI
 const records=c.records&&typeof c.records==='object'?c.records:{};Object.keys(records).forEach(id=>{if(!ids.has(id))warnings.push('Есть данные без объекта-владельца: '+id)});
 return{issues,warnings,objects:objects.length,docs:docs.length,registers:objects.filter(o=>['regInfo','regAccum'].includes(o.folder)).length,records:Object.values(records).reduce((n,x)=>n+(Array.isArray(x)?x.length:0),0)}}
 function install(){if(!$('#os')||!$('#app-launch')||document.body.classList.contains('gated'))return;
-const st=document.createElement('style');st.id='lab-enhance-style';st.textContent=\`
+const st=document.createElement('style');st.id='lab-enhance-style';st.textContent=`
 #lab-tools{position:fixed;z-index:1800;right:10px;top:10px;display:flex;gap:5px;font:12px system-ui}
 #lab-tools button{border:1px solid #aeb8c6;background:#fff;color:#202633;border-radius:8px;padding:7px 9px;box-shadow:0 2px 8px #0002}
 #lab-panel{position:fixed;z-index:1801;inset:0;background:#11182799;display:none;align-items:center;justify-content:center;padding:12px;font:14px/1.45 system-ui;color:#202633}
@@ -35,7 +35,7 @@ const st=document.createElement('style');st.id='lab-enhance-style';st.textConten
 #lab-panel .summary,.report{background:#f3f6fa;border-radius:10px;padding:10px;margin-bottom:10px}
 #lab-panel .bad{background:#fff0ef;color:#a52a21}#lab-panel .good{background:#edfaf1;color:#176b3b}
 @media(max-width:520px){#lab-tools{right:5px;top:5px;gap:3px}#lab-tools button{padding:6px;font-size:11px}#lab-panel .grid{grid-template-columns:1fr}}
-\`;document.head.appendChild(st);
+`;document.head.appendChild(st);
 const p=document.createElement('div');p.id='lab-panel';p.innerHTML='<section class="card" role="dialog" aria-modal="true"><header><h2>Виртуальная лаборатория · инструменты</h2><button data-close>Закрыть</button></header><div class="body" id="lab-content"></div></section>';document.body.appendChild(p);
 const bar=document.createElement('div');bar.id='lab-tools';bar.innerHTML='<button data-open>Лаборатория</button><button data-undo title="Отменить последнее сохранение">↶</button><button data-redo title="Повторить отменённое">↷</button><button data-audit>Проверка</button>';document.body.appendChild(bar);
 const content=$('#lab-content');
