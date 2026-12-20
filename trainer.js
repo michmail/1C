@@ -1846,6 +1846,27 @@ function saveElem(t, silent){
   if(!silent) epNote(r.name+' (Справочник)', isNew?'Элемент справочника создан':'Элемент справочника записан');
   return true;
 }
+function syncDocMovements(doc, o, posted){
+  config.registers = config.registers || {};
+  const linked = Object.keys(o.moves||{}).filter(id=>o.moves[id] && config.objects.some(x=>x.id===id && (x.folder==='regInfo'||x.folder==='regAccum')));
+  Object.keys(config.registers).forEach(id=>{
+    if(!Array.isArray(config.registers[id])) config.registers[id]=[];
+    config.registers[id]=config.registers[id].filter(m=>m.recorder!==doc.id);
+  });
+  if(!posted) return;
+  linked.forEach(id=>{
+    const reg=config.objects.find(x=>x.id===id);
+    const rows=(reg.folder==='regAccum' && doc.tabs && Object.keys(doc.tabs).length)
+      ? Object.values(doc.tabs).flat().filter(x=>x&&typeof x==='object') : [null];
+    const source=rows.length?rows:[null];
+    source.forEach(row=>{
+      const values=Object.assign({},doc.vals||{},row||{});
+      const dims={}; (reg.dims||[]).forEach(a=>{dims[a.name]=values[a.name]??'';});
+      const resources={}; (reg.res||[]).forEach(a=>{resources[a.name]=Number(values[a.name]||0)||0;});
+      config.registers[id].push({id:uid('mv'),period:doc.date,recorder:doc.id,documentNumber:doc.number,dimensions:dims,resources:resources,simulation:false});
+    });
+  });
+}
 function saveDoc(t, post, silent){
   const o = dbObj(t.objId), f = t.f;
   const iso = /^\d{4}-\d{2}-\d{2}/.test(String(f.date)) ? String(f.date) : parseDate(f.date);
@@ -1855,6 +1876,7 @@ function saveDoc(t, post, silent){
   if(!d){ d = {id:uid('d'), typeId:o.id, typeName:o.name, posted:false}; config.documents.push(d); t.docId = d.id; t.key='doc:'+o.id+':'+d.id; }
   d.typeName = o.name; d.number = f.number; d.date = iso; d.vals = JSON.parse(JSON.stringify(f.vals)); d.tabs = JSON.parse(JSON.stringify(f.tabs));
   if(post===true) d.posted = true; else if(post===false) d.posted = false;
+  if(post===true || post===false) syncDocMovements(d,o,post===true);
   f.date = fmtDate(iso);
   save(); t.dirty = false; EP.act = t.key;
   if(!silent){
@@ -1880,6 +1902,7 @@ function listRows(t){
   if(o.folder==='catalogs') return recs(o.id).map((r,i)=>({ref:r,i,cells:[r.code||'',r.name], icon:r.del?'deleted':'elem'})).filter(x=>!q||N(x.cells.join(' ')).indexOf(q)>=0);
   if(o.folder==='docs') return config.documents.map((d,i)=>({ref:d,i})).filter(x=>x.ref.typeId===o.id).map(x=>({ref:x.ref,i:x.i,cells:[fmtDate(x.ref.date),x.ref.number].concat((o.attributes||[]).slice(0,3).map(a=>String((x.ref.vals||{})[a.name]||''))),icon:x.ref.del?'deleted':(x.ref.posted?'docp':'docn')})).filter(x=>!q||N(x.cells.join(' ')).indexOf(q)>=0);
   if(o.folder==='journals') return config.documents.map((d,i)=>({ref:d,i,cells:[fmtDate(d.date),d.number,(dbObj(d.typeId)||{synonym:d.typeName}).synonym||d.typeName],icon:d.posted?'docp':'docn'})).filter(x=>!q||N(x.cells.join(' ')).indexOf(q)>=0);
+  if(o.folder==='regAccum'||o.folder==='regInfo') return (config.registers[o.id]||[]).map((m,i)=>({ref:m,i,cells:[fmtDate(m.period),m.documentNumber||m.recorder].concat((o.dims||[]).map(a=>String((m.dimensions||{})[a.name]??''))).concat((o.res||[]).map(a=>String((m.resources||{})[a.name]??''))),icon:'docp'})).filter(x=>!q||N(x.cells.join(' ')).indexOf(q)>=0);
   return [];
 }
 function listCols(o){
