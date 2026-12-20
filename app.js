@@ -2717,7 +2717,8 @@ document.addEventListener('input',e=>{
 document.addEventListener('change',e=>{
   const t=e.target,k=t.dataset&&t.dataset.chg;
   if(k==='avatar'&&t.files&&t.files[0]){setAvatar(t.files[0]);t.value=''}
-  else if(k==='badge-user'){UI.badgeUser=t.value;$('#admbody').innerHTML=admBody()}\n  else if(k==='role'){
+  else if(k==='badge-user'){UI.badgeUser=t.value;$('#admbody').innerHTML=admBody()}
+  else if(k==='role'){
     const u=DB.users.find(x=>x.id===t.dataset.id);if(!u)return;
     if(u.id===DB.session&&t.value!=='admin'){t.value='admin';return toast('Снять права с самого себя нельзя')}
     if(u.role==='admin'&&t.value!=='admin'&&DB.users.filter(x=>x.role==='admin').length<2){t.value='admin';return toast('Нужен хотя бы один администратор')}
