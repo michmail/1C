@@ -1154,3 +1154,56 @@ html[data-skin="vk"] .tabs-row button{border-radius:12px}
 .notice-editor{display:grid;gap:14px}
 .notice-editor .fld{margin-top:3px}
 @media(max-width:520px){.notice-admin-row{align-items:flex-start;flex-direction:column}.notice-admin-row .row{width:100%;flex-wrap:wrap}}
+
+/* Масштабное обновление: личная траектория и центр повторения */
+.academy-hero{padding:24px;border-radius:26px;background:linear-gradient(135deg,color-mix(in srgb,var(--acc) 25%,var(--card)),var(--card));border:1.5px solid var(--line);display:grid;gap:14px;margin:12px 0 20px}
+.academy-hero h1{font-size:clamp(28px,5vw,42px);max-width:620px}
+.academy-hero>p{max-width:620px;color:var(--ink2)}
+.academy-total{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px}
+.academy-total b{font-size:22px}.academy-total .path-progress{grid-column:1/-1}
+.path-progress{height:9px;background:var(--card2);border-radius:99px;overflow:hidden}.path-progress i{display:block;height:100%;border-radius:inherit;background:var(--acc)}
+.path-road{display:grid;gap:16px;position:relative}
+.path-stage{padding:18px;border:1.5px solid var(--line);border-radius:22px;background:var(--card);display:grid;gap:10px}
+.path-stage.locked{opacity:.68}
+.path-stage-top{display:flex;justify-content:space-between;align-items:center}
+.path-number{width:34px;height:34px;border-radius:12px;background:var(--acc);color:var(--acc-ink);display:grid;place-items:center;font-weight:900}
+.path-lessons{display:grid;gap:7px;margin-top:8px}
+.path-lesson{display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:9px;align-items:center;padding:11px 12px;border-radius:12px;background:var(--card2);color:var(--ink);text-decoration:none;font-size:14px}
+.path-lesson.done{background:var(--grn-soft)}.path-lesson small{color:var(--mut)}
+.today-plan{margin:14px 0;display:grid;gap:13px}
+.today-plan h2{font-size:21px;margin-top:5px}
+.plan-count{font-size:24px;font-weight:900;color:var(--acc)}
+.today-steps{display:grid;gap:8px}
+.today-step{display:grid;grid-template-columns:34px 1fr 20px;align-items:center;gap:10px;padding:12px;border-radius:15px;background:var(--card2);color:var(--ink);text-decoration:none}
+.today-step.done{background:var(--grn-soft)}
+.today-step-n{width:30px;height:30px;display:grid;place-items:center;border-radius:10px;background:var(--card);font-weight:900}
+.today-step b,.today-step small{display:block}.today-step small{font-size:12px;color:var(--mut)}.today-step-go{font-size:22px}
+.home-actions{display:grid;gap:7px;margin-top:10px}
+.review-head{display:grid;gap:10px;margin:12px 0 18px}.review-head h1{font-size:34px}
+.review-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.review-stats>div{padding:12px;border-radius:14px;background:var(--card2);display:grid}
+.review-stats b{font-size:24px}.review-stats small{color:var(--mut);font-size:11px}
+.review-list{display:grid;gap:12px}.review-item{display:grid;gap:12px}
+.review-answer{padding:12px;border-radius:12px;background:var(--grn-soft);font-size:14px}
+.case-progress{display:grid;gap:8px;margin:10px 0 14px}
+.case-card{display:grid;gap:14px;padding:20px}
+.case-kicker{font-size:11px;letter-spacing:.13em;font-weight:900;color:var(--mut)}
+.case-card h2{font-size:26px}.case-card>p{color:var(--ink2)}
+.case-card h3{font-size:18px;margin-top:8px}
+.case-options{display:grid;gap:9px}
+.case-option{text-align:left;white-space:normal;height:auto;min-height:54px;padding:14px;border:1.5px solid var(--line);background:var(--card2)}
+.case-option.good{border-color:var(--grn);background:var(--grn-soft)}.case-option.bad{border-color:var(--red);background:var(--red-soft)}
+.case-explain{margin-top:14px;padding:14px;border-radius:15px;background:var(--card2);display:grid;gap:10px}
+.case-explain.good{border:1px solid var(--grn)}.case-explain.bad{border:1px solid var(--warn)}
+.case-explain p{font-size:14px;color:var(--ink2)}
+@media(max-width:520px){.academy-hero{padding:18px}.path-lesson{grid-template-columns:24px minmax(0,1fr)}.path-lesson small{grid-column:2}.review-stats{gap:5px}.review-stats>div{padding:9px}}
+
+.game-passport{display:grid;grid-template-columns:58px minmax(0,1fr) auto;align-items:center;gap:14px;padding:17px;margin:14px 0;border-radius:20px;border:1.5px solid var(--line);background:linear-gradient(120deg,color-mix(in srgb,var(--acc) 18%,var(--card)),var(--card))}
+.passport-emblem{width:54px;height:54px;border-radius:17px;display:grid;place-items:center;background:var(--card);font-size:30px}
+.passport-main{min-width:0}.passport-kicker{font-size:10px;font-weight:900;letter-spacing:.13em;color:var(--mut)}
+.passport-main h2{font-size:22px;margin:2px 0}.passport-main p,.passport-main small{font-size:12px;color:var(--mut)}
+.passport-progress{height:6px;border-radius:99px;background:var(--card2);overflow:hidden;margin:8px 0 4px}
+.passport-progress i{display:block;height:100%;background:var(--acc);border-radius:inherit}
+.passport-best{display:grid;text-align:center;padding-left:12px;border-left:1px solid var(--line)}
+.passport-best b{font-size:23px}.passport-best small{font-size:10px;color:var(--mut);max-width:70px}
+@media(max-width:520px){.game-passport{grid-template-columns:44px minmax(0,1fr);gap:10px;padding:13px}.passport-emblem{width:42px;height:42px;font-size:23px}.passport-best{grid-column:2;display:flex;align-items:center;gap:6px;border:0;padding:0;text-align:left}.passport-best b{font-size:16px}}

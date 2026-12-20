@@ -456,6 +456,23 @@ function weekActivityHTML(){
   const max=Math.max(1,...items.map(x=>x.v));
   return `<section class="week-card card"><div class="row between"><div><b>Твоя неделя</b><div class="mut sm">Учебные шаги за последние 7 дней</div></div><span class="chip">${items.reduce((a,x)=>a+x.v,0)} шагов</span></div><div class="week-bars">${items.map(x=>`<div class="week-day" title="${x.v} шагов"><div class="week-track"><i style="height:${x.v?Math.max(8,Math.round(x.v/max*100)):3}%"></i></div><b>${x.n}</b><small>${x.v||'·'}</small></div>`).join('')}</div></section>`;
 }
+/* 2 — карта профессионального маршрута с реальным прогрессом по урокам */
+function academyView(){
+ const completed=doneCount(),total=LESSONS.length,pct=Math.round(completed/Math.max(1,total)*100),next=currentLesson();
+ const blocks=TRACKS.map((tr,i)=>{
+  const list=trackLessons(tr.id),done=list.filter(x=>passed(x.l.id)).length,pc=Math.round(done/Math.max(1,list.length)*100),open=trackOpen(tr.id);
+  return '<article class="path-stage '+(open?'open':'locked')+'"><div class="path-stage-top"><span class="path-number">'+(i+1)+'</span><span class="chip '+(done===list.length?'done':open?'':'draft')+'">'+(done===list.length?'Этап пройден':open?'Доступен':'Закрыт')+'</span></div><h2>'+esc(tr.title)+'</h2><p class="mut sm">'+esc(tr.sub||'')+'</p><div class="path-progress"><i style="width:'+pc+'%"></i></div><div class="row between"><small>'+done+' из '+list.length+' уроков</small><b>'+pc+'%</b></div><div class="path-lessons">'+list.map(x=>'<a class="path-lesson '+(passed(x.l.id)?'done':'')+'" href="'+(unlocked(x.l.id)?'#/lesson/'+encodeURIComponent(x.l.id):'#')+'" '+(!unlocked(x.l.id)?'data-act="locked" data-id="'+esc(x.l.id)+'"':'')+'><span>'+(passed(x.l.id)?'✓':unlocked(x.l.id)?'○':'🔒')+'</span><span>'+esc(x.l.title)+'</span><small>'+esc(x.l.time)+'</small></a>').join('')+'</div></article>';
+ }).join('');
+ return '<a class="back" href="#/">← Главная</a><section class="academy-hero"><span class="chip">ТВОЙ ПУТЬ В 1С</span><h1>От новичка до разработчика</h1><p>Не просто список уроков — твоя карта развития. Каждый закрытый урок открывает следующий шаг.</p><div class="academy-total"><b>'+completed+' / '+total+'</b><span>уроков завершено</span><div class="path-progress"><i style="width:'+pct+'%"></i></div><strong>'+pct+'%</strong></div>'+(next?'<a class="btn pri" href="#/lesson/'+encodeURIComponent(next.l.id)+'">Продолжить: '+esc(next.l.title)+'</a>':'<a class="btn pri" href="#/games">Проверить навыки в играх</a>')+'</section><div class="path-road">'+blocks+'</div>';
+}
+
+/* 3 — короткий персональный план на сегодня */
+function todayPlanHTML(){
+ const next=currentLesson(),weak=LESSONS.filter(x=>getP(x.l.id).tries>0&&!passed(x.l.id)).sort((x,y)=>(getP(y.l.id).tries||0)-(getP(x.l.id).tries||0))[0];
+ const steps=[{e:'📘',t:next?'Продолжи обучение':'Повтори курс',d:next?next.l.title:'Все уроки пройдены',href:next?'#/lesson/'+encodeURIComponent(next.l.id):'#/academy',done:!next},{e:'🧠',t:'Закрепи сложную тему',d:weak?weak.l.title:'Повтори любой пройденный урок',href:weak?'#/lesson/'+encodeURIComponent(weak.l.id):'#/academy',done:false},{e:'🎮',t:'Проверь себя в игре',d:'Короткий игровой раунд',href:'#/games',done:gamesToday()>0}];
+ return '<section class="today-plan card"><div class="row between"><div><span class="chip">ПЕРСОНАЛЬНЫЙ МАРШРУТ</span><h2>Три шага на сегодня</h2><p class="mut sm">Небольшой план, чтобы двигаться вперёд без перегруза.</p></div><span class="plan-count">'+steps.filter(x=>x.done).length+'/3</span></div><div class="today-steps">'+steps.map((x,i)=>'<a class="today-step '+(x.done?'done':'')+'" href="'+x.href+'"><span class="today-step-n">'+(x.done?'✓':i+1)+'</span><span><b>'+x.t+'</b><small>'+esc(x.d)+'</small></span><span class="today-step-go">›</span></a>').join('')+'</div></section>';
+}
+
 function homeView(){
   if(!user())return guestHome();
   const u=user(),s=STAT(),hr=new Date().getHours(),rk=rankOf(s.xp);
@@ -478,14 +495,14 @@ function homeView(){
     contCard=`<div class="card edge cont"><div class="cont-h"><span class="tile">1С</span>Документ «Курс»<span class="chip done">Проведён</span></div>
       <div class="cont-b" style="align-items:flex-start"><span class="stamp slam">Проведён</span><h2>Курс пройден</h2><p class="mut">Все тесты сданы. Загляни в уроки, где не сделана практика, или потренируйся в эмуляторе.</p><a class="btn pri" href="#/sim" style="text-decoration:none">Открыть тренажёр</a></div></div>`;
   }
-  return `<div class="greet"><div><h1 class="h-lg">${hello}${nm?', '+esc(nm):''}!</h1><p>${sub}</p></div>${ringHTML(done,goal)}</div>${learningShortcuts()}${isAdmin()?`<div class="card" style="margin:12px 0"><div class="row between" style="gap:12px;flex-wrap:wrap"><div><b>Материалы для ИИ</b><div class="mut sm">Загрузи документ и подготовь черновик теста.</div></div>${aiUploadButton('Загрузить файл')}</div></div>`:''}
+  return `<div class="greet"><div><h1 class="h-lg">${hello}${nm?', '+esc(nm):''}!</h1><p>${sub}</p></div>${ringHTML(done,goal)}</div>${learningShortcuts()}${todayPlanHTML()}${isAdmin()?`<div class="card" style="margin:12px 0"><div class="row between" style="gap:12px;flex-wrap:wrap"><div><b>Материалы для ИИ</b><div class="mut sm">Загрузи документ и подготовь черновик теста.</div></div>${aiUploadButton('Загрузить файл')}</div></div>`:''}
   <div class="home-grid">
     <div class="hg-cont">${contCard}</div>
     <div class="hg-side"><div class="facts">
       <div class="fact"><b>${sk}</b><span>${plural(sk,'день','дня','дней')} подряд</span></div>
       <div class="fact"><b>${s.xp}</b><span>${esc(rk.name)}</span></div>
       <div class="fact"><b>${doneCount()}/${LESSONS.length}</b><span>уроков сдано</span></div>
-    </div>${weekActivityHTML()}${questsHTML()}</div>
+    </div>${weekActivityHTML()}${questsHTML()}<div class="home-actions"><a class="btn ghost block" href="#/academy">🧭 Моя траектория обучения</a><a class="btn ghost block" href="#/review">🧠 Разбор ошибок · ${mistakeStore().filter(x=>!x.reviewed).length}</a></div></div>
     <div class="hg-units"><div style="margin-top:24px">${trackSeg()}</div><div id="units">${unitsHTML(UI.track)}</div>${u?'':`<div class="card guest-note"><div style="flex:1"><b>Ты не вошёл</b><p class="mut sm">Прогресс хранится только в этом браузере. Создай профиль, чтобы он не потерялся.</p></div><a class="btn sm pri" href="#/auth" style="text-decoration:none">Создать</a></div>`}</div>
   </div>`;
 }
@@ -1158,12 +1175,25 @@ function paintTest(anim){
   paintQ(anim);
   if(anim&&PL.qs[PL.i].k==='f')setTimeout(()=>{const f=$('#fin');if(f&&!f.disabled)f.focus({preventScroll:true})},450);
 }
+function mistakeStore(){const s=STAT();return Array.isArray(s.mistakes)?s.mistakes:[]}
+function rememberMistake(q,lessonId){
+ const src=q&&q.src;if(!src)return;
+ const s=STAT();s.mistakes=Array.isArray(s.mistakes)?s.mistakes:[];
+ const item={id:'m'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),lessonId,question:src.q||'',options:Array.isArray(src.o)?src.o.slice():[],answer:src.a,explain:src.e||'',why:src.w||'',created:Date.now()};
+ s.mistakes.unshift(item);s.mistakes=s.mistakes.slice(0,100);save();
+}
+function mistakesView(){
+ const all=mistakeStore(),open=all.filter(x=>!x.reviewed),done=all.filter(x=>x.reviewed);
+ return '<a class="back" href="#/">← Главная</a><div class="review-head"><span class="chip">Личный учебный журнал</span><h1>Разбор ошибок</h1><p class="mut">Сюда автоматически попадают вопросы, на которых ты ошибся. Возвращайся к ним, чтобы закрепить тему.</p><div class="review-stats"><div><b>'+open.length+'</b><small>Нужно повторить</small></div><div><b>'+done.length+'</b><small>Повторено</small></div><div><b>'+all.length+'</b><small>Всего ошибок</small></div></div></div>'+
+ (all.length?'<div class="review-list">'+all.map(x=>'<article class="card review-item"><div class="row between"><span class="chip">'+esc((byId(x.lessonId)||{l:{title:'Урок'}}).l.title)+'</span><small class="mut">'+new Date(x.created).toLocaleDateString('ru-RU')+'</small></div><h3>'+esc(x.question)+'</h3><div class="review-answer"><b>Правильный ответ:</b> '+esc(Array.isArray(x.options)?x.options[x.answer]||'':String(x.answer??''))+'</div>'+(x.explain?'<p class="mut sm">'+esc(x.explain)+'</p>':'')+'<div class="row wrap"><button class="btn pri sm" data-act="mistake-done" data-id="'+esc(x.id)+'">'+(x.reviewed?'Повторено':'Отметить как повторённое')+'</button><button class="btn ghost sm" data-act="mistake-remove" data-id="'+esc(x.id)+'">Убрать</button></div></article>').join('')+'</div>':'<div class="empty-note">Пока ошибок нет. Когда ошибёшься в тесте, вопрос появится здесь — это твой личный тренажёр повторения.</div>');
+}
+
 function doCheck(){
   const q=PL.qs[PL.i];
   if(PL.phase!=='ask'||!isReady(q))return;
   const r=judge(q);q.ok=r.ok;q.right=r.right;PL.phase='fb';
   step(1);
-  if(r.ok)PL.right++;else{PL.wrong++;PL.hearts--}
+  if(r.ok)PL.right++;else{PL.wrong++;PL.hearts--;rememberMistake(q,PL.id)}
   paintQ(false);updHead(!r.ok);
   if(r.ok&&!calm()){const b=$('#pb .qt');if(b){const r=b.getBoundingClientRect();confetti(r.left+40,r.top+10,14)}}
   setTimeout(()=>{const f=$('#pf .fb');if(f)f.scrollIntoView({block:'nearest',behavior:calm()?'auto':'smooth'})},60);
@@ -1330,6 +1360,7 @@ const GAMES=[
   {id:'word',e:'🔤',t:'Слово дня 1С',tag:'Слова',d:'Одно слово в день. Угадай термин 1С за 6 попыток по подсказке.',c:'#16794A'},
   {id:'maze',e:'🕹️',t:'Серверная 3D',tag:'3D',d:'Настоящий 3D-лабиринт: найди 5 модулей конфигурации, отбивайся патчами от багов и дойди до выхода.',c:'#0F8A8A'},
   {id:'bugs',e:'🐞',t:'Охота на баги',tag:'2D-аркада',d:'Корабль «Проведение» стреляет сам: двигайся, уворачивайся, сбивай волны багов и босса «Зависание».',c:'#C23A5B'},
+  {id:'case',e:'🧩',t:'Кейс-студия',tag:'Сценарии',d:'Решай рабочие ситуации 1С: остатки, цены, дубли, отчёты и производительность. Каждое решение сопровождается разбором.',c:'#7C5CFF'},
   {id:'architect',e:'🏗️',t:'Архитектор базы',tag:'Логика',d:'Заказчик описывает задачу: выбери объект конфигурации и разложи поля по местам. В конце — дерево, как в Конфигураторе.',c:'#E07B16'},
   {id:'build',e:'🧩',t:'Собери код',tag:'Синтаксис',d:'Собери строку кода 1С или запроса из кусочков. Среди них есть лишние — это ловушки.',c:'#8A5A12'},
   {id:'runner',e:'⚡',t:'Скорость платформы',tag:'Реакция',d:'Реагируй на команды и собирай правильный синтаксис в реальном времени.',c:'#2B4BDB'},
@@ -1372,10 +1403,15 @@ function gamesCardsHTML(){
   };
   return items.length?items.map(g=>`<div class="gm-entry"><a class="gm-card" href="#/games/${g.id}" style="--gc:${g.c}"><span class="gm-ico">${g.e}</span><span class="gm-tx"><b>${g.t}</b><small>${g.d}</small><span class="gm-meta"><span class="gm-tag">${g.tag}</span>${meta(g)}</span></span>${ic('right')}</a><button class="gm-fav ${fav.includes(g.id)?'on':''}" data-act="game-fav" data-id="${g.id}" aria-label="${fav.includes(g.id)?'Убрать из избранного':'В избранное'}" title="Избранное">${fav.includes(g.id)?'★':'☆'}</button></div>`).join(''):'<div class="empty-note">Ничего не найдено. Измени запрос или категорию.</div>';
 }
+function gamePassportHTML(){
+ const played=GAMES.reduce((n,g)=>n+(GR(g.id).plays||0),0),records=GAMES.filter(g=>(GR(g.id).best||0)>0).length,best=GAMES.map(g=>({g,r:GR(g.id)})).sort((x,y)=>y.r.best-x.r.best)[0],tiers=[{n:'Новичок',v:0},{n:'Практикант',v:5},{n:'Тактик',v:15},{n:'Мастер 1С',v:30},{n:'Легенда',v:60}],idx=tiers.reduce((k,x,i)=>played>=x.v?i:k,0),next=tiers[idx+1],pc=next?Math.min(100,Math.round((played-tiers[idx].v)/(next.v-tiers[idx].v)*100)):100;
+ return '<section class="game-passport"><div class="passport-emblem">🏆</div><div class="passport-main"><span class="passport-kicker">ТВОЙ ИГРОВОЙ ПУТЬ</span><h2>'+tiers[idx].n+'</h2><p>'+played+' игровых раундов · '+records+' игр с рекордом</p>'+(next?'<div class="passport-progress"><i style="width:'+pc+'%"></i></div><small>До звания «'+next.n+'» осталось '+Math.max(0,next.v-played)+' раундов</small>':'<small>Высшее звание получено</small>')+'</div><div class="passport-best"><b>'+(best&&best.r.best?best.r.best:'—')+'</b><small>лучший результат</small></div></section>';
+}
 function gamesView(){
   const s=STAT(),used=(s.gx&&s.gx.d===today())?s.gx.n:0,left=Math.max(0,GXP_CAP-used),pc=Math.round(used/GXP_CAP*100);
   const cats=['Все',...new Set(GAMES.map(g=>g.tag)),'Избранное'];
   return `<div class="games-head"><div><h1 class="h-lg">Игры и практика</h1><p class="mut">Закрепляй знания 1С в коротких игровых заданиях. Выбирай по настроению или тренируй конкретный навык.</p></div><div class="games-total"><b>${GAMES.length}</b><span>мини-игр</span></div></div>
+  ${gamePassportHTML()}
   <div class="card gm-cap"><div class="row between"><b>Опыт за игры сегодня</b><span class="chip ${left?'':'done'}">${used} из ${GXP_CAP} XP</span></div><div class="gm-bar" style="margin:10px 0 0"><i style="width:${pc}%"></i></div>${left?'<div class="mut sm" style="margin-top:8px">Играй в своём темпе. Лимит влияет только на получение XP.</div>':'<div class="mut sm" style="margin-top:8px">Дневной лимит опыта выбран. Играть и улучшать рекорды можно дальше.</div>'}</div>
   <div class="games-tools"><label class="search">${ic('search')}<input class="inp" id="game-q" type="search" placeholder="Найти игру или навык…" value="${esc(UI.gameQ)}" autocomplete="off"></label><div class="games-filters" id="game-filters">${cats.map(c=>`<button class="game-filter ${UI.gameCat===c?'on':''}" data-act="game-filter" data-k="${esc(c)}">${esc(c)}</button>`).join('')}</div></div>
   <div class="gm-list" id="games-list">${gamesCardsHTML()}</div>
@@ -2354,7 +2390,7 @@ function ghostOut(old,dir,tab){
     if(t.clientX-sx>70&&Math.abs(t.clientY-sy)<56){const b=$('#view .back');if(b)b.click()}
   },{passive:true});
 })();
-const TITLES={home:'Главная',lesson:'Урок',play:'Занятие',sim:'Тренажёр',games:'Игры',dict:'Словарь',rating:'Рейтинг',me:'Профиль',user:'Профиль пользователя',chat:'Чаты',friends:'Друзья',notifications:'Уведомления',auth:'Вход',pay:'Подписка',admin:'Админ-панель'};
+const TITLES={academy:'Твоя траектория',review:'Разбор ошибок',home:'Главная',lesson:'Урок',play:'Занятие',sim:'Тренажёр',games:'Игры',dict:'Словарь',rating:'Рейтинг',me:'Профиль',user:'Профиль пользователя',chat:'Чаты',friends:'Друзья',notifications:'Уведомления',auth:'Вход',pay:'Подписка',admin:'Админ-панель'};
 function render(o={}){
   const R=UI.R=parse();
   if(!o.quiet)gameStop();
@@ -2382,6 +2418,8 @@ function render(o={}){
   let html='',wide=false,after=null;
   switch(R.name){
     case 'home':html=homeView();wide=true;break;
+    case 'academy':html=academyView();wide=true;break;
+    case 'review':html=mistakesView();wide=true;break;
     case 'lesson':html=lessonView(R.a);break;
     case 'play':html=playEntry(R);after=()=>{if(!PL)return;PL.mode==='theory'?paintTheory(false):paintTest(false);bindSwipe()};break;
     case 'sim':html=simView(R.a);wide=true;after=afterSim;break;
@@ -2470,6 +2508,8 @@ const segTo=(el)=>{const b=$$('button',el.parentElement);el.parentElement.style.
 const lessonHere=()=>{render({quiet:true})};
 const ACT={
   go:el=>go(el.dataset.to),
+  'mistake-done':el=>{const x=mistakeStore().find(v=>v.id===el.dataset.id);if(x){x.reviewed=true;save();render({quiet:true})}},
+  'mistake-remove':el=>{const s=STAT();s.mistakes=mistakeStore().filter(v=>v.id!==el.dataset.id);save();render({quiet:true})},
   'announce-save':()=>{if(!isAdmin())return;const title=($('#adm-ann-title')?.value||'').trim(),body=($('#adm-announcement')?.value||'').trim(),category=$('#adm-ann-cat')?.value||'Новости';if(!title||!body)return toast('Добавь заголовок и текст объявления.');DB.config=DB.config||{};DB.config.board=boardItems();const days=+($('#adm-ann-days')?.value||0);DB.config.board.unshift({id:'n'+Date.now().toString(36),title:title.slice(0,90),body:body.slice(0,1200),category,pin:!!$('#adm-ann-pin')?.checked,created:Date.now(),until:days?Date.now()+days*864e5:0});DB.config.board=DB.config.board.slice(0,50);save();render({quiet:true});toast('Объявление опубликовано')},
   'board-filter':el=>{const box=$('#notice-list');if(!box)return;const k=el.dataset.k;$('.notice-filters button').forEach(b=>b.classList.toggle('done',b===el));$('.notice-item',box).forEach(card=>card.hidden=k!=='Все'&&card.dataset.category!==k);const empty=$('#board-empty');if(empty)empty.hidden=!!$('.notice-item:not([hidden])',box).length},
   'board-read':el=>{const k='r1c_board_seen_'+uid(),seen=LS.get(k,[]);if(!seen.includes(el.dataset.id))seen.push(el.dataset.id);LS.set(k,seen);render({quiet:true})},
