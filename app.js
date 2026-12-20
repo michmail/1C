@@ -70,7 +70,7 @@ const calm=()=>PREF.motion==='off'||(window.matchMedia&&matchMedia('(prefers-red
 function applyPref(){
   const h=document.documentElement;
   const dark=PREF.mode==='dark'||(PREF.mode==='system'&&matchMedia('(prefers-color-scheme:dark)').matches);
-  h.dataset.mode=dark?'dark':'light'; h.dataset.acc=PREF.acc; h.dataset.paper=PREF.paper; h.dataset.skin=PREF.skin||'classic';
+  h.dataset.mode=dark?'dark':'light'; h.dataset.acc=PREF.acc; h.dataset.paper=PREF.paper; /* стиль приложения управляется только R1CSkins */
   if(PREF.motion==='off')h.dataset.motion='off'; else delete h.dataset.motion;
   const m=$('meta[name=theme-color]'); if(m)m.content=dark?'#0E1017':'#F5F5EF';
   syncSimTheme();
@@ -732,9 +732,6 @@ function meView(){
   ${adm?`<div class="card"><h3>Материалы для ИИ</h3><p class="mut sm">Загрузка PDF, DOCX и TXT для подготовки учебных материалов.</p>${aiUploadButton('Загрузить документ')}</div>`:''}
   ${badgesHTML()}
   ${window.R1CSkins?R1CSkins.panel():''}
-  <h2 class="sec-t" style="margin:8px 0 0">Оформление</h2>
-  <div class="group">
-    <div class="card"><div class="lbl">Стиль интерфейса</div><p class="mut sm">Выбери оформление, не меняя привычную структуру сайта.</p><div class="skin-picks"><button class="skin-pick ${(PREF.skin||'classic')==='telegram'?'on':''}" data-act="skin" data-k="telegram"><span class="skin-preview tg-preview">✈</span><b>Telegram</b><small>Чистый и спокойный</small></button><button class="skin-pick ${PREF.skin==='vk'?'on':''}" data-act="skin" data-k="vk"><span class="skin-preview vk-preview">ᴠκ</span><b>ВКонтакте</b><small>Мягкие карточки</small></button><button class="skin-pick ${(PREF.skin||'classic')==='classic'?'on':''}" data-act="skin" data-k="classic"><span class="skin-preview cl-preview">1С</span><b>Классический</b><small>Исходный стиль</small></button></div></div>
     <div class="card"><div class="lbl">Тема</div>
       <div class="seg2" id="modeseg" style="--n:3;--i:${mi}"><i class="thumb"></i><button data-act="mode" data-k="light" class="${PREF.mode==='light'?'on':''}">Светлая</button><button data-act="mode" data-k="dark" class="${PREF.mode==='dark'?'on':''}">Тёмная</button><button data-act="mode" data-k="system" class="${PREF.mode==='system'?'on':''}">Системная</button></div>
       <div class="lbl">Акцент</div>
@@ -894,7 +891,17 @@ function adminCourseHealth(){
  const issues=[],ids=new Set();LESSONS.forEach((x,i)=>{const l=x.l||x,id=l.id||x.id;if(!id)issues.push('Урок №'+(i+1)+': отсутствует ID');else if(ids.has(id))issues.push('Повторяется ID урока: '+id);else ids.add(id);if(!Array.isArray(l.test)||!l.test.length)issues.push((l.title||'Урок №'+(i+1))+': нет тестовых вопросов');if(!l.title)issues.push('Урок №'+(i+1)+': отсутствует название')});
  return '<div class="card"><h3>Диагностика учебного курса</h3><p class="mut">Проверка структуры уроков и тестов без изменения содержимого.</p><p>Проверено уроков: <b>'+LESSONS.length+'</b></p><p>Замечаний: <b>'+issues.length+'</b></p><div class="health-list">'+(issues.length?issues.map(x=>'<div class="health-item">'+esc(x)+'</div>').join(''):'<div class="msg" style="background:var(--grn-soft);color:var(--grn)">Ошибок структуры не обнаружено.</div>')+'</div></div>';
 }
-function adminAnnouncement(){const value=(DB.config&&DB.config.announcement)||'';return '<div class="card"><h3>Объявление для пользователей</h3><p class="mut">Текст будет показан на главной странице.</p><textarea id="adm-announcement" class="inp" rows="4" maxlength="240" placeholder="Например: скоро новый курс…">'+esc(value)+'</textarea><div class="row" style="gap:8px"><button class="btn pri" data-act="announce-save">Сохранить</button><button class="btn ghost" data-act="announce-clear">Удалить</button></div><p class="mut sm">Хранится в локальной базе этого браузера.</p></div>'}
+function boardItems(){DB.config=DB.config||{};return Array.isArray(DB.config.board)?DB.config.board:[]}
+function boardHTML(){
+ const items=boardItems().filter(x=>!x.until||x.until>Date.now()).sort((x,y)=>(Number(!!y.pin)-Number(!!x.pin))||(y.created||0)-(x.created||0));
+ if(!items.length)return '';
+ const seen=LS.get('r1c_board_seen_'+uid(),[]),cats=['Все',...new Set(items.map(x=>x.category||'Новости'))];
+ return '<section class="notice-board"><div class="row between"><div><h2 class="sec-t" style="margin:0">Доска объявлений</h2><p class="mut sm">Новости и важные сообщения проекта</p></div><span class="chip">'+items.length+' '+plural(items.length,'запись','записи','записей')+'</span></div><div class="notice-tools"><input id="board-search" class="inp" type="search" placeholder="Поиск по объявлениям…" aria-label="Поиск по объявлениям"><div class="notice-filters">'+cats.map((c,i)=>'<button class="chip '+(!i?'done':'')+'" data-act="board-filter" data-k="'+esc(c)+'">'+esc(c)+'</button>').join('')+'</div></div><div class="notice-list" id="notice-list">'+items.map(x=>'<article class="notice-item '+(x.pin?'pinned':'')+'" data-category="'+esc(x.category||'Новости')+'" data-search="'+esc((x.title||'')+' '+(x.body||''))+'"><div class="row between"><span class="notice-cat">'+esc(x.category||'Новости')+'</span>'+(x.pin?'<span class="chip done">Закреплено</span>':'')+'</div><h3>'+esc(x.title||'Объявление')+'</h3><p>'+esc(x.body||'')+'</p><div class="row between"><small class="mut">'+new Date(x.created||Date.now()).toLocaleDateString('ru-RU')+'</small>'+(seen.includes(x.id)?'<span class="chip">Просмотрено</span>':'<button class="btn sm ghost" data-act="board-read" data-id="'+esc(x.id)+'">Отметить прочитанным</button>')+'</div></article>').join('')+'</div><p class="mut sm" id="board-empty" hidden>По этому запросу ничего не найдено.</p></section>';
+}
+function adminAnnouncement(){
+ const items=boardItems().slice().sort((x,y)=>(y.created||0)-(x.created||0));
+ return '<div class="card notice-editor"><h3>Доска объявлений</h3><p class="mut">Создавай новости, важные сообщения и обновления. Закреплённые записи отображаются первыми.</p><div class="fld"><label for="adm-ann-title">Заголовок</label><input id="adm-ann-title" class="inp" maxlength="90" placeholder="Например: Добавлен новый раздел"></div><div class="fld"><label for="adm-ann-cat">Категория</label><select id="adm-ann-cat" class="inp"><option>Новости</option><option>Обновления</option><option>Важно</option><option>События</option></select></div><div class="fld"><label for="adm-announcement">Текст</label><textarea id="adm-announcement" class="inp" rows="4" maxlength="1200" placeholder="Расскажи пользователям, что нового…"></textarea></div><div class="opt-row"><div><b>Закрепить объявление</b><div class="mut sm">Показывать выше остальных</div></div><input id="adm-ann-pin" type="checkbox" checked></div><div class="fld"><label for="adm-ann-days">Срок показа</label><select id="adm-ann-days" class="inp"><option value="0">Без срока</option><option value="7">7 дней</option><option value="30">30 дней</option><option value="90">90 дней</option></select></div><button class="btn pri block" data-act="announce-save">Опубликовать объявление</button><div class="notice-admin-list"><h3>Опубликовано: '+items.length+'</h3>'+(items.map(x=>'<div class="notice-admin-row"><div><b>'+esc(x.title||'Объявление')+'</b><small>'+esc(x.category||'Новости')+' · '+new Date(x.created||Date.now()).toLocaleDateString('ru-RU')+(x.pin?' · Закреплено':'')+'</small></div><div class="row"><button class="btn sm ghost" data-act="board-pin" data-id="'+esc(x.id)+'">'+(x.pin?'Открепить':'Закрепить')+'</button><button class="btn sm ghost" data-act="board-del" data-id="'+esc(x.id)+'">Удалить</button></div></div>').join('')||'<p class="mut sm">Пока объявлений нет.</p>')+'</div><p class="mut sm">Важно: сейчас записи сохраняются в локальной базе браузера администратора. Для общей доски на всех устройствах понадобится отдельная серверная синхронизация.</p></div>';
+}
 function adminActivity(){const rows=DB.users.map(u=>({u,s:DB.stats[u.id]||{}})).sort((a,b)=>(b.s.last||'').localeCompare(a.s.last||'')).slice(0,30);return '<div class="card"><h3>Последняя активность</h3><p class="mut">До 30 аккаунтов по последней сохранённой дате активности.</p><div class="stack">'+(rows.map(({u,s})=>'<div class="row between activity-row"><span><b>'+esc(u.name)+'</b><small>@'+esc(u.login)+' · '+esc(u.role)+'</small></span><b>'+esc(s.last||'Нет данных')+'</b></div>').join('')||'Нет аккаунтов')+'</div></div>'}
 function adminTools(){return '<div class="card"><h3>Резервная копия</h3><p class="mut">Файл содержит пользовательские данные и хеши паролей — храни его в безопасном месте.</p><div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn pri" data-act="admin-export-full">Скачать полную копию</button><button class="btn" data-act="admin-export-progress">Скачать статистику CSV</button></div></div><div class="card"><h3>Состояние локальных данных</h3><p>Пользователей: <b>'+DB.users.length+'</b></p><p>Записей журнала: <b>'+DB.logs.length+'</b></p></div>'}
 function admBody(){
@@ -2401,7 +2408,7 @@ function render(o={}){
   const anim=(o.quiet||calm())?'':(' v-'+dir+(tab?' v-tab':''));
   const old=v.firstElementChild;
   if(anim&&old&&!old.classList.contains('vghost')&&!old.querySelector('iframe,canvas,video'))ghostOut(old,dir,tab);
-  v.innerHTML=`<div class="vwrap${wide?' wide':''}${anim}">${R.name==='home'&&user()?subBanner():''}${R.name==='home'&&DB.config&&DB.config.announcement?'<div class="site-announcement">'+esc(DB.config.announcement)+'</div>':''}${html}${LEGAL_ON[R.name]?legalLinks():''}</div>`;
+  v.innerHTML=`<div class="vwrap${wide?' wide':''}${anim}">${R.name==='home'&&user()?subBanner():''}${R.name==='home'?boardHTML():''}${html}${LEGAL_ON[R.name]?legalLinks():''}</div>`;
   if(!$('#scroll-top',v))v.insertAdjacentHTML('beforeend',`<button class="scroll-top" data-act="scroll-top" aria-label="Наверх" title="Наверх">${ic('up')}</button>`);
   startTimers();bindNavigationSwipe();
   UI.prevName=R.name;
@@ -2463,9 +2470,11 @@ const segTo=(el)=>{const b=$$('button',el.parentElement);el.parentElement.style.
 const lessonHere=()=>{render({quiet:true})};
 const ACT={
   go:el=>go(el.dataset.to),
-  skin:el=>{PREF.skin=el.dataset.k;savePref();applyPref();render({quiet:true});toast('Стиль оформления изменён')},
-  'announce-save':()=>{if(!isAdmin())return;const msg=($('#adm-announcement')?.value||'').trim().slice(0,240);DB.config=DB.config||{};DB.config.announcement=msg;save();render({quiet:true});toast(msg?'Объявление сохранено':'Объявление удалено')},
-  'announce-clear':()=>{if(!isAdmin())return;DB.config=DB.config||{};DB.config.announcement='';save();render({quiet:true});toast('Объявление удалено')},
+  'announce-save':()=>{if(!isAdmin())return;const title=($('#adm-ann-title')?.value||'').trim(),body=($('#adm-announcement')?.value||'').trim(),category=$('#adm-ann-cat')?.value||'Новости';if(!title||!body)return toast('Добавь заголовок и текст объявления.');DB.config=DB.config||{};DB.config.board=boardItems();const days=+($('#adm-ann-days')?.value||0);DB.config.board.unshift({id:'n'+Date.now().toString(36),title:title.slice(0,90),body:body.slice(0,1200),category,pin:!!$('#adm-ann-pin')?.checked,created:Date.now(),until:days?Date.now()+days*864e5:0});DB.config.board=DB.config.board.slice(0,50);save();render({quiet:true});toast('Объявление опубликовано')},
+  'board-filter':el=>{const box=$('#notice-list');if(!box)return;const k=el.dataset.k;$('.notice-filters button').forEach(b=>b.classList.toggle('done',b===el));$('.notice-item',box).forEach(card=>card.hidden=k!=='Все'&&card.dataset.category!==k);const empty=$('#board-empty');if(empty)empty.hidden=!!$('.notice-item:not([hidden])',box).length},
+  'board-read':el=>{const k='r1c_board_seen_'+uid(),seen=LS.get(k,[]);if(!seen.includes(el.dataset.id))seen.push(el.dataset.id);LS.set(k,seen);render({quiet:true})},
+  'board-pin':el=>{if(!isAdmin())return;const x=boardItems().find(v=>v.id===el.dataset.id);if(!x)return;x.pin=!x.pin;save();$('#admbody').innerHTML=admBody();toast(x.pin?'Объявление закреплено':'Закрепление снято')},
+  'board-del':el=>{if(!isAdmin())return;DB.config.board=boardItems().filter(v=>v.id!==el.dataset.id);save();$('#admbody').innerHTML=admBody();toast('Объявление удалено')},
   'admin-export-full':()=>exportDB(),
   'admin-export-progress':()=>exportStats(),
   'lesson-fav':el=>toggleLessonFav(el.dataset.id),
@@ -2642,7 +2651,7 @@ document.addEventListener('input',e=>{
     const c=$('#pf [data-act=check]');if(c)c.disabled=!isReady(q);
   }else if(t.id==='dq'){UI.dq=t.value;$('#gl').innerHTML=dictList()}
   else if(t.id==='adm-q'){UI.admQuery=t.value;$('#admusbody').innerHTML=admUsersHTML()}
-  else if(t.id==='game-q'){UI.gameQ=t.value;$('#games-list').innerHTML=gamesCardsHTML()}else if(t.id==='quick-q'){$('#quick-results').innerHTML=quickResults(t.value)}
+  else if(t.id==='game-q'){UI.gameQ=t.value;$('#games-list').innerHTML=gamesCardsHTML()}else if(t.id==='board-search'){const q=t.value.trim().toLocaleLowerCase('ru'),box=$('#notice-list');if(box){$('.notice-item',box).forEach(card=>{card.hidden=!!q&&!card.dataset.search.toLocaleLowerCase('ru').includes(q)});const empty=$('#board-empty');if(empty)empty.hidden=!!$('.notice-item:not([hidden])',box).length}}else if(t.id==='quick-q'){$('#quick-results').innerHTML=quickResults(t.value)}
 });
 document.addEventListener('change',e=>{
   const t=e.target,k=t.dataset&&t.dataset.chg;
