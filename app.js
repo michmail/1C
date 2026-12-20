@@ -450,6 +450,12 @@ function guestHome(){
     <div class="g-lock" aria-hidden="true"><span class="tile">1С</span><i>${ic('lock')}</i></div></section>
   <div class="g-units"><div>${trackSeg()}</div><div id="units">${unitsHTML(UI.track)}</div></div>`;
 }
+function weekActivityHTML(){
+  const days=STAT().days||{},names=['Вс','Пн','Вт','Ср','Чт','Пт','Сб'],items=[];
+  for(let i=6;i>=0;i--){const d=new Date();d.setHours(12,0,0,0);d.setDate(d.getDate()-i);const key=dayKey(d.getTime());items.push({key,n:names[d.getDay()],v:days[key]||0,today:i===0})}
+  const max=Math.max(1,...items.map(x=>x.v));
+  return `<section class="week-card card"><div class="row between"><div><b>Твоя неделя</b><div class="mut sm">Учебные шаги за последние 7 дней</div></div><span class="chip">${items.reduce((a,x)=>a+x.v,0)} шагов</span></div><div class="week-bars">${items.map(x=>`<div class="week-day" title="${x.v} шагов"><div class="week-track"><i style="height:${x.v?Math.max(8,Math.round(x.v/max*100)):3}%"></i></div><b>${x.n}</b><small>${x.v||'·'}</small></div>`).join('')}</div></section>`;
+}
 function homeView(){
   if(!user())return guestHome();
   const u=user(),s=STAT(),hr=new Date().getHours(),rk=rankOf(s.xp);
@@ -479,7 +485,7 @@ function homeView(){
       <div class="fact"><b>${sk}</b><span>${plural(sk,'день','дня','дней')} подряд</span></div>
       <div class="fact"><b>${s.xp}</b><span>${esc(rk.name)}</span></div>
       <div class="fact"><b>${doneCount()}/${LESSONS.length}</b><span>уроков сдано</span></div>
-    </div>${questsHTML()}</div>
+    </div>${weekActivityHTML()}${questsHTML()}</div>
     <div class="hg-units"><div style="margin-top:24px">${trackSeg()}</div><div id="units">${unitsHTML(UI.track)}</div>${u?'':`<div class="card guest-note"><div style="flex:1"><b>Ты не вошёл</b><p class="mut sm">Прогресс хранится только в этом браузере. Создай профиль, чтобы он не потерялся.</p></div><a class="btn sm pri" href="#/auth" style="text-decoration:none">Создать</a></div>`}</div>
   </div>`;
 }
