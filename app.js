@@ -143,14 +143,14 @@ const addXP=n=>{
   save();
   const r1=rankOf(s.xp).i;
   if(r1>r0)setTimeout(()=>rankUp(r1),500);
-  checkBadges();
+  checkBadges();checkWeeklyQuests();
 };
 function step(n=1){
   const s=STAT(),t=today();
   if(s.last!==t){s.streak=s.last===dayKey(Date.now()-864e5)?s.streak+1:1;s.last=t}
   s.days[t]=(s.days[t]||0)+n;
   const keys=Object.keys(s.days).sort();while(keys.length>45)delete s.days[keys.shift()];
-  save();checkBadges();
+  save();checkBadges();checkWeeklyQuests();
 }
 const stepsToday=()=>(STAT().days||{})[today()]||0;
 function streakNow(){const s=STAT();return (s.last===today()||s.last===dayKey(Date.now()-864e5))?s.streak:0}
@@ -502,7 +502,7 @@ function homeView(){
       <div class="fact"><b>${sk}</b><span>${plural(sk,'день','дня','дней')} подряд</span></div>
       <div class="fact"><b>${s.xp}</b><span>${esc(rk.name)}</span></div>
       <div class="fact"><b>${doneCount()}/${LESSONS.length}</b><span>уроков сдано</span></div>
-    </div>${weekActivityHTML()}${questsHTML()}<div class="home-actions"><a class="btn ghost block" href="#/academy">🧭 Моя траектория обучения</a><a class="btn ghost block" href="#/review">🧠 Разбор ошибок · ${mistakeStore().filter(x=>!x.reviewed).length}</a></div></div>
+    </div>${weekActivityHTML()}${questsHTML()}${weeklyQuestsHTML()}<div class="home-actions"><a class="btn ghost block" href="#/academy">🧭 Моя траектория обучения</a><a class="btn ghost block" href="#/review">🧠 Разбор ошибок · ${mistakeStore().filter(x=>!x.reviewed).length}</a></div></div>
     <div class="hg-units"><div style="margin-top:24px">${trackSeg()}</div><div id="units">${unitsHTML(UI.track)}</div>${u?'':`<div class="card guest-note"><div style="flex:1"><b>Ты не вошёл</b><p class="mut sm">Прогресс хранится только в этом браузере. Создай профиль, чтобы он не потерялся.</p></div><a class="btn sm pri" href="#/auth" style="text-decoration:none">Создать</a></div>`}</div>
   </div>`;
 }
@@ -1192,12 +1192,7 @@ function rememberMistake(q,lessonId){
  const item={id:'m'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),lessonId,question:src.q||'',options:Array.isArray(src.o)?src.o.slice():[],answer:src.a,explain:src.e||'',why:src.w||'',created:Date.now()};
  s.mistakes.unshift(item);s.mistakes=s.mistakes.slice(0,100);save();
 }
-function mistakesView(){
- const all=mistakeStore(),open=all.filter(x=>!x.reviewed),done=all.filter(x=>x.reviewed);
- return '<a class="back" href="#/">← Главная</a><div class="review-head"><span class="chip">Личный учебный журнал</span><h1>Разбор ошибок</h1><p class="mut">Сюда автоматически попадают вопросы, на которых ты ошибся. Возвращайся к ним, чтобы закрепить тему.</p><div class="review-stats"><div><b>'+open.length+'</b><small>Нужно повторить</small></div><div><b>'+done.length+'</b><small>Повторено</small></div><div><b>'+all.length+'</b><small>Всего ошибок</small></div></div></div>'+
- (all.length?'<div class="review-list">'+all.map(x=>'<article class="card review-item"><div class="row between"><span class="chip">'+esc((byId(x.lessonId)||{l:{title:'Урок'}}).l.title)+'</span><small class="mut">'+new Date(x.created).toLocaleDateString('ru-RU')+'</small></div><h3>'+esc(x.question)+'</h3><div class="review-answer"><b>Правильный ответ:</b> '+esc(Array.isArray(x.options)?x.options[x.answer]||'':String(x.answer??''))+'</div>'+(x.explain?'<p class="mut sm">'+esc(x.explain)+'</p>':'')+'<div class="row wrap"><button class="btn pri sm" data-act="mistake-done" data-id="'+esc(x.id)+'">'+(x.reviewed?'Повторено':'Отметить как повторённое')+'</button><button class="btn ghost sm" data-act="mistake-remove" data-id="'+esc(x.id)+'">Убрать</button></div></article>').join('')+'</div>':'<div class="empty-note">Пока ошибок нет. Когда ошибёшься в тесте, вопрос появится здесь — это твой личный тренажёр повторения.</div>');
-}
-
+function mistakesView(){const all=mistakeStore().slice().sort((x,y)=>(x.reviewed?1:0)-(y.reviewed?1:0)||(x.created||0)-(y.created||0)),open=all.filter(x=>!x.reviewed),done=all.filter(x=>x.reviewed),due=open.filter(x=>!x.dueAt||x.dueAt<=Date.now()).length;return '<a class="back" href="#/">← Главная</a><section class="review-hero"><span class="eyebrow">ПЕРСОНАЛЬНЫЙ ТРЕНАЖЁР ПАМЯТИ</span><h1>Разбор ошибок</h1><p>Возвращайся к сложным вопросам по расписанию и закрепляй темы с интервалами.</p><div class="review-stats"><div><b>'+due+'</b><small>Пора повторить</small></div><div><b>'+open.length+'</b><small>Открытых</small></div><div><b>'+done.length+'</b><small>Закреплено</small></div></div></section>'+(all.length?'<div class="review-list">'+all.map(x=>{const dueNow=!x.reviewed&&(!x.dueAt||x.dueAt<=Date.now());return '<article class="card review-item '+(dueNow?'review-due':'')+'"><div class="row between"><span class="chip">'+esc((byId(x.lessonId)||{l:{title:'Урок'}}).l.title)+'</span><span class="chip '+(x.reviewed?'done':dueNow?'draft':'')+'">'+(x.reviewed?'Закреплено':dueNow?'Пора повторить':'Следующее повторение')+'</span></div><h3>'+esc(x.question)+'</h3><div class="review-answer"><b>Правильный ответ:</b> '+esc(Array.isArray(x.options)?x.options[x.answer]||'':String(x.answer??''))+'</div>'+(x.explain?'<p class="mut sm">'+esc(x.explain)+'</p>':'')+'<div class="row wrap"><button class="btn pri sm" data-act="mistake-done" data-id="'+esc(x.id)+'">'+(x.reviewed?'Повторить снова':'Я повторил — закрепить')+'</button><button class="btn ghost sm" data-act="mistake-remove" data-id="'+esc(x.id)+'">Убрать</button></div></article>'}).join('')+'</div>':'<div class="empty-note">Пока ошибок нет. Вопросы, на которых ошибёшься в тестах, появятся здесь автоматически.</div>')}
 function doCheck(){
   const q=PL.qs[PL.i];
   if(PL.phase!=='ask'||!isReady(q))return;
@@ -2309,12 +2304,8 @@ function checkBadges(){
     checkQuests();
   }finally{badgeBusy=false}
 }
-function badgesHTML(){
-  const s=STAT(),have=s.bg||{},n=BADGES.filter(b=>have[b.id]).length;
-  return `<div class="card"><div class="row between"><b>Достижения</b><span class="mut sm">${n} из ${BADGES.length}</span></div>
-  <div class="bdg-grid">${BADGES.map(b=>{const on=!!have[b.id];return `<div class="bdg ${on?'on':''}" title="${esc(b.d)}"><span class="bdg-e">${on?b.e:'🔒'}</span><b>${esc(b.t)}</b><small>${esc(b.d)}</small></div>`}).join('')}</div></div>`;
-}
-
+function badgeProgress(b){const s=STAT(),p=id=>GP(id);const m={first:[doneCount(),1],prac:[LESSONS.filter(x=>getP(x.l.id).task).length,1],s3:[streakNow(),3],s7:[streakNow(),7],play:[Object.keys(GS()).filter(k=>GS()[k]&&GS()[k].plays>0).length,1],word:[p('word').wins||0,1],runner:[p('runner').best||0,1000],boss:[p('boss').won||0,1],build:[p('build').best||0,700],arch2:[p('architect').best||0,350],maze:[p('maze').won||0,1],bugs:[p('bugs').best||0,600],memo:[p('memo').best||0,400],allg:[GAMES.filter(x=>(p(x.id).plays||0)>0).length,GAMES.length],code:[LESSONS.some(x=>numOf(x.l.id)>=11&&passed(x.l.id))?1:0,1],xp500:[s.xp||0,500],arch:[rankOf(s.xp||0).i,RANKS.length-1]};return m[b.id]||[0,1]}
+function badgesHTML(){const s=STAT(),have=s.bg||{},n=BADGES.filter(b=>have[b.id]).length;return \`<section class="card badge-center"><div class="row between"><div><span class="eyebrow">КОЛЛЕКЦИЯ НАГРАД</span><h2>Достижения</h2></div><span class="chip done">\${n} / \${BADGES.length}</span></div><div class="badge-total"><i style="width:\${Math.round(n/Math.max(1,BADGES.length)*100)}%"></i></div><div class="bdg-grid">\${BADGES.map(b=>{const on=!!have[b.id],[v,max]=badgeProgress(b),pc=Math.min(100,Math.round(v/Math.max(1,max)*100));return \`<article class="bdg \${on?'on':'locked'}" title="\${esc(b.d)}"><span class="bdg-e">\${b.e}</span><b>\${esc(b.t)}</b><small>\${esc(b.d)}</small>\${on?'<span class="badge-state">Получено</span>':\`<div class="badge-meter"><i style="width:\${pc}%"></i></div><small class="badge-count">\${Math.min(v,max)} / \${max}</small>\`}</article>\`}).join('')}</div></section>\`}
 /* ---------- квесты дня ---------- */
 const xpToday=()=>((STAT().xd)||{})[today()]||0;
 const gamesToday=()=>((STAT().gp)||{})[today()]||0;
@@ -2333,13 +2324,11 @@ function checkQuests(){
     setTimeout(()=>{toast('🎁 Квесты дня выполнены! +'+QUEST_BONUS+' XP');confetti(innerWidth/2,innerHeight*.4,60);addXP(QUEST_BONUS)},300);
   }
 }
-function questsHTML(){
-  const q=questList(),done=q.filter(x=>x.v>=x.n).length,claimed=STAT().qd===today();
-  return `<div class="card quests"><div class="row between"><b>Квесты дня</b><span class="chip ${claimed?'done':''}">${claimed?'Награда получена':done+' из 3'}</span></div>
-  <div class="q-list">${q.map(x=>`<div class="q-i ${x.v>=x.n?'ok':''}"><span class="q-e">${x.v>=x.n?'✅':x.e}</span><span class="q-t">${esc(x.t)}</span><span class="q-n">${x.v}/${x.n}</span></div>`).join('')}</div>
-  <div class="mut sm" style="margin-top:8px">Выполни все три — получишь +${QUEST_BONUS} XP.</div></div>`;
-}
-
+function questsHTML(){const q=questList(),done=q.filter(x=>x.v>=x.n).length,claimed=STAT().qd===today();return \`<section class="card quests"><div class="row between"><div><span class="eyebrow">ЕЖЕДНЕВНЫЕ ЗАДАЧИ</span><h2>Квесты дня</h2></div><span class="chip \${claimed?'done':''}">\${claimed?'Награда получена':done+' из 3'}</span></div><div class="q-list">\${q.map(x=>\`<div class="q-i \${x.v>=x.n?'ok':''}"><span class="q-e">\${x.v>=x.n?'✓':x.e}</span><span class="q-t">\${esc(x.t)}</span><span class="q-n">\${x.v}/\${x.n}</span></div>\`).join('')}</div><div class="quest-reward"><span>🎁</span><b>Награда за все задачи</b><strong>+\${QUEST_BONUS} XP</strong></div></section>\`}
+function weekKey(){const d=new Date(),day=(d.getDay()+6)%7;d.setDate(d.getDate()-day);return dayKey(d.getTime())}
+function weeklyQuestData(){const s=STAT(),start=weekKey(),days=Object.keys(s.days||{}).filter(k=>k>=start&&(s.days[k]||0)>0).length,games=Object.entries(s.gp||{}).filter(([k,v])=>k>=start&&v>0).reduce((n,[,v])=>n+v,0),xp=Object.entries(s.xd||{}).filter(([k])=>k>=start).reduce((n,[,v])=>n+(v||0),0);return [{e:'📅',t:'Учись в 4 разных дня',v:Math.min(4,days),n:4},{e:'🎮',t:'Сыграй 5 раундов',v:Math.min(5,games),n:5},{e:'⚡',t:'Получи 150 XP',v:Math.min(150,xp),n:150}]}
+function weeklyQuestsHTML(){const q=weeklyQuestData(),done=q.filter(x=>x.v>=x.n).length,s=STAT(),claimed=s.wqd===weekKey();return \`<section class="card weekly-quests"><div class="row between"><div><span class="eyebrow">ДОЛГАЯ ДИСТАНЦИЯ</span><h2>Задачи недели</h2></div><span class="chip \${claimed?'done':''}">\${claimed?'Награда получена':done+'/3 выполнено'}</span></div><div class="weekly-list">\${q.map(x=>\`<div class="weekly-item"><span>\${x.e}</span><div><b>\${x.t}</b><div class="path-progress"><i style="width:\${Math.round(x.v/x.n*100)}%"></i></div></div><small>\${x.v}/\${x.n}</small></div>\`).join('')}</div><div class="quest-reward"><span>🏆</span><b>Недельная награда</b><strong>+100 XP</strong></div></section>\`}
+function checkWeeklyQuests(){const s=STAT(),k=weekKey();if(s.wqd===k)return;if(weeklyQuestData().every(x=>x.v>=x.n)){s.wqd=k;save();setTimeout(()=>{toast('Недельные задачи выполнены! +100 XP');confetti(innerWidth/2,innerHeight*.35,80);addXP(100)},350)}}
 /* ---------- учёт игр: рекорд, опыт с лимитом ---------- */
 function gameXP(want){
   const s=STAT(),t=today();
@@ -2358,7 +2347,7 @@ function gameFinish(id,score,wantXP,extra){
   save();
   try{window.R1CTrack&&R1CTrack.ev('game',{id,score,xp:x.give})}catch(e){}
   if(first)step(1);
-  if(x.give>0)addXP(x.give);else checkBadges();
+  if(x.give>0)addXP(x.give);else checkBadges();checkWeeklyQuests();
   return {record:score>prev&&score>0,best:r.best,give:x.give,left:x.left,plays:r.plays};
 }
 
@@ -2518,7 +2507,7 @@ const segTo=(el)=>{const b=$$('button',el.parentElement);el.parentElement.style.
 const lessonHere=()=>{render({quiet:true})};
 const ACT={
   go:el=>go(el.dataset.to),
-  'mistake-done':el=>{const x=mistakeStore().find(v=>v.id===el.dataset.id);if(x){x.reviewed=true;save();render({quiet:true})}},
+  'mistake-done':el=>{const x=mistakeStore().find(v=>v.id===el.dataset.id);if(x){x.reviews=(x.reviews||0)+1;x.reviewed=true;x.reviewedAt=Date.now();x.dueAt=Date.now()+([1,3,7,14][Math.min(3,x.reviews-1)]*864e5);save();render({quiet:true});toast('Следующее повторение через '+([1,3,7,14][Math.min(3,x.reviews-1)])+' дн.')}},
   'mistake-remove':el=>{const s=STAT();s.mistakes=mistakeStore().filter(v=>v.id!==el.dataset.id);save();render({quiet:true})},
   'announce-save':()=>{if(!isAdmin())return;const title=($('#adm-ann-title')?.value||'').trim(),body=($('#adm-announcement')?.value||'').trim(),category=$('#adm-ann-cat')?.value||'Новости';if(!title||!body)return toast('Добавь заголовок и текст объявления.');DB.config=DB.config||{};DB.config.board=boardItems();const days=+($('#adm-ann-days')?.value||0);DB.config.board.unshift({id:'n'+Date.now().toString(36),title:title.slice(0,90),body:body.slice(0,1200),category,pin:!!$('#adm-ann-pin')?.checked,created:Date.now(),until:days?Date.now()+days*864e5:0});DB.config.board=DB.config.board.slice(0,50);save();render({quiet:true});toast('Объявление опубликовано')},
   'board-filter':el=>{const box=$('#notice-list');if(!box)return;const k=el.dataset.k;$('.notice-filters button').forEach(b=>b.classList.toggle('done',b===el));$('.notice-item',box).forEach(card=>card.hidden=k!=='Все'&&card.dataset.category!==k);const empty=$('#board-empty');if(empty)empty.hidden=!!$('.notice-item:not([hidden])',box).length},
