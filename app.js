@@ -1360,6 +1360,7 @@ const GAMES=[
   {id:'word',e:'🔤',t:'Слово дня 1С',tag:'Слова',d:'Одно слово в день. Угадай термин 1С за 6 попыток по подсказке.',c:'#16794A'},
   {id:'maze',e:'🕹️',t:'Серверная 3D',tag:'3D',d:'Настоящий 3D-лабиринт: найди 5 модулей конфигурации, отбивайся патчами от багов и дойди до выхода.',c:'#0F8A8A'},
   {id:'bugs',e:'🐞',t:'Охота на баги',tag:'2D-аркада',d:'Корабль «Проведение» стреляет сам: двигайся, уворачивайся, сбивай волны багов и босса «Зависание».',c:'#C23A5B'},
+  {id:'case',e:'🧩',t:'Кейс-студия',tag:'Сценарии',d:'Решай рабочие ситуации 1С: остатки, цены, дубли, отчёты и производительность. Каждое решение сопровождается разбором.',c:'#7C5CFF'},
   {id:'architect',e:'🏗️',t:'Архитектор базы',tag:'Логика',d:'Заказчик описывает задачу: выбери объект конфигурации и разложи поля по местам. В конце — дерево, как в Конфигураторе.',c:'#E07B16'},
   {id:'build',e:'🧩',t:'Собери код',tag:'Синтаксис',d:'Собери строку кода 1С или запроса из кусочков. Среди них есть лишние — это ловушки.',c:'#8A5A12'},
   {id:'runner',e:'⚡',t:'Скорость платформы',tag:'Реакция',d:'Реагируй на команды и собирай правильный синтаксис в реальном времени.',c:'#2B4BDB'},
@@ -1402,10 +1403,15 @@ function gamesCardsHTML(){
   };
   return items.length?items.map(g=>`<div class="gm-entry"><a class="gm-card" href="#/games/${g.id}" style="--gc:${g.c}"><span class="gm-ico">${g.e}</span><span class="gm-tx"><b>${g.t}</b><small>${g.d}</small><span class="gm-meta"><span class="gm-tag">${g.tag}</span>${meta(g)}</span></span>${ic('right')}</a><button class="gm-fav ${fav.includes(g.id)?'on':''}" data-act="game-fav" data-id="${g.id}" aria-label="${fav.includes(g.id)?'Убрать из избранного':'В избранное'}" title="Избранное">${fav.includes(g.id)?'★':'☆'}</button></div>`).join(''):'<div class="empty-note">Ничего не найдено. Измени запрос или категорию.</div>';
 }
+function gamePassportHTML(){
+ const played=GAMES.reduce((n,g)=>n+(GR(g.id).plays||0),0),records=GAMES.filter(g=>(GR(g.id).best||0)>0).length,best=GAMES.map(g=>({g,r:GR(g.id)})).sort((x,y)=>y.r.best-x.r.best)[0],tiers=[{n:'Новичок',v:0},{n:'Практикант',v:5},{n:'Тактик',v:15},{n:'Мастер 1С',v:30},{n:'Легенда',v:60}],idx=tiers.reduce((k,x,i)=>played>=x.v?i:k,0),next=tiers[idx+1],pc=next?Math.min(100,Math.round((played-tiers[idx].v)/(next.v-tiers[idx].v)*100)):100;
+ return '<section class="game-passport"><div class="passport-emblem">🏆</div><div class="passport-main"><span class="passport-kicker">ТВОЙ ИГРОВОЙ ПУТЬ</span><h2>'+tiers[idx].n+'</h2><p>'+played+' игровых раундов · '+records+' игр с рекордом</p>'+(next?'<div class="passport-progress"><i style="width:'+pc+'%"></i></div><small>До звания «'+next.n+'» осталось '+Math.max(0,next.v-played)+' раундов</small>':'<small>Высшее звание получено</small>')+'</div><div class="passport-best"><b>'+(best&&best.r.best?best.r.best:'—')+'</b><small>лучший результат</small></div></section>';
+}
 function gamesView(){
   const s=STAT(),used=(s.gx&&s.gx.d===today())?s.gx.n:0,left=Math.max(0,GXP_CAP-used),pc=Math.round(used/GXP_CAP*100);
   const cats=['Все',...new Set(GAMES.map(g=>g.tag)),'Избранное'];
   return `<div class="games-head"><div><h1 class="h-lg">Игры и практика</h1><p class="mut">Закрепляй знания 1С в коротких игровых заданиях. Выбирай по настроению или тренируй конкретный навык.</p></div><div class="games-total"><b>${GAMES.length}</b><span>мини-игр</span></div></div>
+  ${gamePassportHTML()}
   <div class="card gm-cap"><div class="row between"><b>Опыт за игры сегодня</b><span class="chip ${left?'':'done'}">${used} из ${GXP_CAP} XP</span></div><div class="gm-bar" style="margin:10px 0 0"><i style="width:${pc}%"></i></div>${left?'<div class="mut sm" style="margin-top:8px">Играй в своём темпе. Лимит влияет только на получение XP.</div>':'<div class="mut sm" style="margin-top:8px">Дневной лимит опыта выбран. Играть и улучшать рекорды можно дальше.</div>'}</div>
   <div class="games-tools"><label class="search">${ic('search')}<input class="inp" id="game-q" type="search" placeholder="Найти игру или навык…" value="${esc(UI.gameQ)}" autocomplete="off"></label><div class="games-filters" id="game-filters">${cats.map(c=>`<button class="game-filter ${UI.gameCat===c?'on':''}" data-act="game-filter" data-k="${esc(c)}">${esc(c)}</button>`).join('')}</div></div>
   <div class="gm-list" id="games-list">${gamesCardsHTML()}</div>
