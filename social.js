@@ -71,8 +71,7 @@
   function injectMenu() {
     addChatMenuItem(document.getElementById('tabbar'), '');
     addChatMenuItem(document.getElementById('navlist'), 'nav-i');
-    addNotificationsMenuItem(document.getElementById('tabbar'), '');
-    addNotificationsMenuItem(document.getElementById('navlist'), 'nav-i');
+
   }
 
   var _menuObs = null;
@@ -90,7 +89,7 @@
   function renderDialogs() {
     var view=document.getElementById('view'),u=getUser();if(!view)return;
     if(!u){view.innerHTML='<div class="empty-note">Войдите, чтобы открыть чаты.<br><br><a class="btn pri" href="#/auth">Войти</a></div>';return;}
-    view.innerHTML='<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><h1 class="h-lg">Чаты</h1><a class="btn pri" href="#/friends" style="text-decoration:none">Найти пользователей</a></div><div class="card" style="margin:12px 0"><a href="#/chat/general" class="btn ghost block" style="text-decoration:none">💬 Общий чат</a></div><div id="dm-dialogs"><div class="empty-note">Загружаем диалоги…</div></div>';
+    view.innerHTML='<div class="social-tabs"><a class="social-tab on" href="#/chat">Чаты</a><a class="social-tab" href="#/notifications">Уведомления</a><a class="social-tab" href="#/friends">Друзья</a></div><div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap"><h1 class="h-lg">Чаты</h1><a class="btn pri" href="#/friends" style="text-decoration:none">Найти пользователей</a></div><div class="card" style="margin:12px 0"><a href="#/chat/general" class="btn ghost block" style="text-decoration:none">💬 Общий чат</a></div><div id="dm-dialogs"><div class="empty-note">Загружаем диалоги…</div></div>';
     var box=document.getElementById('dm-dialogs'),seq=0;
     function load(){
       if(!box||!document.getElementById('dm-dialogs')||location.hash!=='#/chat')return;
@@ -485,7 +484,7 @@
     var view=document.getElementById('view'),u=getUser();if(!view)return;
     if(!u){view.innerHTML='<div class="empty-note">Войдите, чтобы просматривать уведомления.</div>';return;}
     var items=readNotifications();
-    view.innerHTML='<div style="display:flex;align-items:center;justify-content:space-between"><h1 class="h-lg">Уведомления</h1><a href="#/notifications/settings" aria-label="Настройки уведомлений" title="Настройки уведомлений" style="font-size:22px;text-decoration:none;padding:8px">⚙</a></div>'+
+    view.innerHTML='<div style="display:flex;align-items:center;justify-content:space-between"><div class="social-tabs"><a class="social-tab" href="#/chat">Чаты</a><a class="social-tab on" href="#/notifications">Уведомления</a><a class="social-tab" href="#/friends">Друзья</a></div><h1 class="h-lg">Уведомления</h1><a href="#/notifications/settings" aria-label="Настройки уведомлений" title="Настройки уведомлений" style="font-size:22px;text-decoration:none;padding:8px">⚙</a></div>'+
       '<div id="np-items"></div>';
     var list=document.getElementById('np-items');
     list.innerHTML=items.map(function(n){return '<a href="'+escapeHtml(n.href||'#/chat')+'" data-notice="'+escapeHtml(n.id)+'" style="display:block;padding:12px;margin:8px 0;border:1px solid var(--line);border-radius:12px;color:var(--ink);text-decoration:none;background:var(--card)"><b>'+escapeHtml(n.title)+'</b><div class="mut sm">'+escapeHtml(n.body)+'</div></a>';}).join('')||'<div class="empty-note">Уведомлений пока нет. Новые заявки и сообщения появятся здесь.</div>';

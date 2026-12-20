@@ -1064,3 +1064,36 @@ html[data-skin="vk"] .tabs-row button{border-radius:12px}
 .activity-row small{color:var(--mut)}
 .site-announcement{margin:0 0 14px;padding:12px 15px;border-radius:14px;background:var(--blu-soft);color:var(--blu);font-weight:600}
 @media(max-width:520px){.skin-picks{grid-template-columns:1fr}.skin-pick{grid-template-columns:54px 1fr;align-items:center}.skin-preview{grid-row:span 2;height:48px}}
+
+
+/* Навигация: компактная нижняя панель и отдельная вкладка администратора */
+#tabbar{grid-template-columns:repeat(var(--n,6),minmax(0,1fr));grid-auto-flow:unset;grid-auto-columns:unset;gap:3px;max-width:620px}
+#tabbar>a{min-width:0;padding:8px 2px 7px;gap:4px;border-radius:15px}
+#tabbar>a .ti{min-height:24px;display:grid;place-items:center}
+#tabbar>a .ic{width:21px;height:21px}
+#tabbar>a .tl{font-size:clamp(8px,2.1vw,11px);letter-spacing:-.15px;white-space:nowrap;transform:none}
+#tabbar>a[data-r="admin"]{color:var(--blu);font-weight:800}
+#tabbar>a[data-r="admin"].on{color:var(--acc-ink)}
+#tabbar .tab-ind{width:calc((100% - 12px)/var(--n,6))}
+@media(max-width:390px){
+ #tabbar{left:5px;right:5px;padding:4px;gap:1px}
+ #tabbar>a{padding:7px 0 6px}
+ #tabbar>a .ic{width:19px;height:19px}
+ #tabbar>a .tl{font-size:7.5px;letter-spacing:-.25px}
+}
+@media(min-width:900px){#tabbar{display:none!important}}
+.social-tabs{display:flex;gap:7px;overflow-x:auto;padding:3px 1px 12px;margin:0 0 12px;scrollbar-width:none}
+.social-tabs::-webkit-scrollbar{display:none}
+.social-tab{flex:0 0 auto;padding:9px 14px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--mut);text-decoration:none;font:650 13px var(--f-b);transition:background .18s,color .18s,border-color .18s}
+.social-tab.on{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
+@media(hover:hover){.social-tab:hover{border-color:var(--acc);color:var(--ink)}.social-tab.on:hover{color:var(--acc-ink)}}
+
+/* Более чистые игровые карточки и удобные зоны нажатия */
+.gm-list{gap:14px}
+.gm-card{min-height:104px;padding:16px;border-width:1px;box-shadow:0 3px 14px rgba(15,25,45,.055);border-color:var(--line)}
+.gm-card:active{transform:scale(.985);box-shadow:0 2px 8px rgba(15,25,45,.06)}
+@media(hover:hover){.gm-card:hover{transform:translateY(-3px);box-shadow:0 9px 22px rgba(15,25,45,.09);border-color:color-mix(in srgb,var(--gc) 38%,var(--line))}}
+.gm-ico{width:64px;height:64px;border:0;border-radius:20px;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--gc) 28%,transparent)}
+.gm-cap{padding:16px;border-radius:20px;border:1px solid var(--line);box-shadow:0 5px 18px rgba(15,25,45,.045)}
+.gm-meta{row-gap:7px}
+@media(max-width:480px){.gm-card{gap:11px;padding:12px;min-height:92px}.gm-ico{width:52px;height:52px;font-size:27px;border-radius:16px}.gm-tx b{font-size:15px}.gm-tx small{font-size:12.5px}.gm-meta{font-size:11.5px}}
