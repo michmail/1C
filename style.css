@@ -1137,3 +1137,20 @@ html[data-skin="vk"] .tabs-row button{border-radius:12px}
 .week-day b{font:700 11px var(--f-b);color:var(--mut)}
 .week-day small{font:600 10px var(--f-b);color:var(--ink2)}
 @media(max-width:480px){.week-bars{gap:5px}.week-track{height:46px}.week-card{padding:12px}}
+
+
+/* Доска объявлений */
+.notice-board{margin:0 0 22px;display:grid;gap:12px}
+.notice-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px}
+.notice-item{min-width:0;padding:16px;border:1.5px solid var(--line);border-radius:18px;background:var(--card);display:flex;flex-direction:column;gap:9px}
+.notice-item.pinned{border-color:var(--acc);box-shadow:inset 3px 0 0 var(--acc)}
+.notice-item h3{font-size:17px;line-height:1.25}
+.notice-item p{color:var(--ink2);white-space:pre-wrap;overflow-wrap:anywhere}
+.notice-cat{font-size:12px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--mut)}
+.notice-admin-list{margin-top:20px;display:grid;gap:10px}
+.notice-admin-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid var(--line)}
+.notice-admin-row>div:first-child{min-width:0;display:grid;gap:3px}
+.notice-admin-row small{color:var(--mut)}
+.notice-editor{display:grid;gap:14px}
+.notice-editor .fld{margin-top:3px}
+@media(max-width:520px){.notice-admin-row{align-items:flex-start;flex-direction:column}.notice-admin-row .row{width:100%;flex-wrap:wrap}}
