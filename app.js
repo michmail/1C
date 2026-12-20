@@ -328,7 +328,7 @@ function confetti(x,y,n=46){
 /* =====================================================
    Каркас, маршруты и экраны (кроме занятия и тренажёра)
    ===================================================== */
-const UI={afterAuth:null,authWhy:'',track:LS.get('r1c_track','cfg'),dq:'',dg:'all',admTab:'over',admQuery:'',authTab:'in',R:null};
+const UI={afterAuth:null,authWhy:'',track:LS.get('r1c_track','cfg'),dq:'',dg:'all',admTab:'over',admQuery:'',gameQ:'',gameCat:'Все',authTab:'in',R:null};
 if(!TRACKS.some(t=>t.id===UI.track))UI.track='cfg';
 const avatarContent=()=>user()&&user().avatar?`<img src="${esc(user().avatar)}" alt="">`:PREF.emo;
 const ava=(sz='')=>`<span class="ava ${sz}" data-me style="--av:${PREF.avc}">${avatarContent()}</span>`;
@@ -450,6 +450,12 @@ function guestHome(){
     <div class="g-lock" aria-hidden="true"><span class="tile">1С</span><i>${ic('lock')}</i></div></section>
   <div class="g-units"><div>${trackSeg()}</div><div id="units">${unitsHTML(UI.track)}</div></div>`;
 }
+function weekActivityHTML(){
+  const days=STAT().days||{},names=['Вс','Пн','Вт','Ср','Чт','Пт','Сб'],items=[];
+  for(let i=6;i>=0;i--){const d=new Date();d.setHours(12,0,0,0);d.setDate(d.getDate()-i);const key=dayKey(d.getTime());items.push({key,n:names[d.getDay()],v:days[key]||0,today:i===0})}
+  const max=Math.max(1,...items.map(x=>x.v));
+  return `<section class="week-card card"><div class="row between"><div><b>Твоя неделя</b><div class="mut sm">Учебные шаги за последние 7 дней</div></div><span class="chip">${items.reduce((a,x)=>a+x.v,0)} шагов</span></div><div class="week-bars">${items.map(x=>`<div class="week-day" title="${x.v} шагов"><div class="week-track"><i style="height:${x.v?Math.max(8,Math.round(x.v/max*100)):3}%"></i></div><b>${x.n}</b><small>${x.v||'·'}</small></div>`).join('')}</div></section>`;
+}
 function homeView(){
   if(!user())return guestHome();
   const u=user(),s=STAT(),hr=new Date().getHours(),rk=rankOf(s.xp);
@@ -479,7 +485,7 @@ function homeView(){
       <div class="fact"><b>${sk}</b><span>${plural(sk,'день','дня','дней')} подряд</span></div>
       <div class="fact"><b>${s.xp}</b><span>${esc(rk.name)}</span></div>
       <div class="fact"><b>${doneCount()}/${LESSONS.length}</b><span>уроков сдано</span></div>
-    </div>${questsHTML()}</div>
+    </div>${weekActivityHTML()}${questsHTML()}</div>
     <div class="hg-units"><div style="margin-top:24px">${trackSeg()}</div><div id="units">${unitsHTML(UI.track)}</div>${u?'':`<div class="card guest-note"><div style="flex:1"><b>Ты не вошёл</b><p class="mut sm">Прогресс хранится только в этом браузере. Создай профиль, чтобы он не потерялся.</p></div><a class="btn sm pri" href="#/auth" style="text-decoration:none">Создать</a></div>`}</div>
   </div>`;
 }
@@ -1344,8 +1350,10 @@ const retrig=(el,cls)=>{if(!el)return;el.classList.remove(cls);void el.offsetWid
 const GAME_START={};
 function gameMount(id){gameStop();const alias={debug:'boss'}[id]||id;if(GAME_START[alias])GAME_START[alias]()}
 
-function gamesView(){
-  const s=STAT(),used=(s.gx&&s.gx.d===today())?s.gx.n:0,left=Math.max(0,GXP_CAP-used),pc=Math.round(used/GXP_CAP*100);
+function gameFavs(){return LS.get('r1c_game_favs_'+uid(),[])}
+function gamesCardsHTML(){
+  const q=(UI.gameQ||'').trim().toLowerCase(),fav=gameFavs();
+  const items=GAMES.filter(g=>(UI.gameCat==='Все'||(UI.gameCat==='Избранное'?fav.includes(g.id):g.tag===UI.gameCat))&&(!q||(g.t+' '+g.d+' '+g.tag).toLowerCase().includes(q)));
   const wd=wordDay();
   const meta=g=>{
     const r=GR(g.id);
@@ -1355,14 +1363,19 @@ function gamesView(){
     }
     return r.plays?`<span class="gm-st">Рекорд: <b>${r.best}</b> · сыграно: ${r.plays}</span>`:`<span class="gm-st">Ещё не играл</span>`;
   };
-  return `<h1 class="h-lg">Игры</h1>
-  <p class="mut" style="margin:6px 0 16px">Короткие игры про 1С: тренируй термины и код между уроками.</p>
-  <div class="card gm-cap"><div class="row between"><b>Опыт за игры сегодня</b><span class="chip ${left?'':'done'}">${used} из ${GXP_CAP} XP</span></div>
-    <div class="gm-bar" style="margin:10px 0 0"><i style="width:${pc}%"></i></div>
-    ${left?'':'<div class="mut sm" style="margin-top:8px">Лимит на сегодня выбран. Играть можно дальше — рекорды считаются, опыт придёт завтра.</div>'}</div>
-  <div class="gm-list">${GAMES.map(g=>`<a class="gm-card" href="#/games/${g.id}" style="--gc:${g.c}"><span class="gm-ico">${g.e}</span><span class="gm-tx"><b>${g.t}</b><small>${g.d}</small><span class="gm-meta"><span class="gm-tag">${g.tag}</span>${meta(g)}</span></span>${ic('right')}</a>`).join('')}</div>
+  return items.length?items.map(g=>`<div class="gm-entry"><a class="gm-card" href="#/games/${g.id}" style="--gc:${g.c}"><span class="gm-ico">${g.e}</span><span class="gm-tx"><b>${g.t}</b><small>${g.d}</small><span class="gm-meta"><span class="gm-tag">${g.tag}</span>${meta(g)}</span></span>${ic('right')}</a><button class="gm-fav ${fav.includes(g.id)?'on':''}" data-act="game-fav" data-id="${g.id}" aria-label="${fav.includes(g.id)?'Убрать из избранного':'В избранное'}" title="Избранное">${fav.includes(g.id)?'★':'☆'}</button></div>`).join(''):'<div class="empty-note">Ничего не найдено. Измени запрос или категорию.</div>';
+}
+function gamesView(){
+  const s=STAT(),used=(s.gx&&s.gx.d===today())?s.gx.n:0,left=Math.max(0,GXP_CAP-used),pc=Math.round(used/GXP_CAP*100);
+  const cats=['Все',...new Set(GAMES.map(g=>g.tag)),'Избранное'];
+  return `<div class="games-head"><div><h1 class="h-lg">Игры и практика</h1><p class="mut">Закрепляй знания 1С в коротких игровых заданиях. Выбирай по настроению или тренируй конкретный навык.</p></div><div class="games-total"><b>${GAMES.length}</b><span>мини-игр</span></div></div>
+  <div class="card gm-cap"><div class="row between"><b>Опыт за игры сегодня</b><span class="chip ${left?'':'done'}">${used} из ${GXP_CAP} XP</span></div><div class="gm-bar" style="margin:10px 0 0"><i style="width:${pc}%"></i></div>${left?'<div class="mut sm" style="margin-top:8px">Играй в своём темпе. Лимит влияет только на получение XP.</div>':'<div class="mut sm" style="margin-top:8px">Дневной лимит опыта выбран. Играть и улучшать рекорды можно дальше.</div>'}</div>
+  <div class="games-tools"><label class="search">${ic('search')}<input class="inp" id="game-q" type="search" placeholder="Найти игру или навык…" value="${esc(UI.gameQ)}" autocomplete="off"></label><div class="games-filters" id="game-filters">${cats.map(c=>`<button class="game-filter ${UI.gameCat===c?'on':''}" data-act="game-filter" data-k="${esc(c)}">${esc(c)}</button>`).join('')}</div></div>
+  <div class="gm-list" id="games-list">${gamesCardsHTML()}</div>
+  <div class="games-tip card"><span>💡</span><div><b>Совет для обучения</b><p class="mut sm">После игры вернись к уроку по теме, в которой ошибался. Так игровые задания лучше закрепляют теорию.</p></div></div>
   ${questsHTML()}`;
 }
+
 function gameView(id){
   if(!gameDef(id))return notFound();
   return `<a class="back" href="#/games">${ic('left')}Игры</a><div id="gstage" class="gm gm-${id}"></div>`;
@@ -2525,6 +2538,8 @@ const ACT={
   'auth-go':el=>authGo(el),
 
   'adm-tab':el=>{UI.admTab=el.dataset.k;markOn(el);$('#admbody').innerHTML=admBody()},
+  'game-filter':el=>{UI.gameCat=el.dataset.k;$('#game-filters button').forEach(b=>b.classList.toggle('on',b===el));$('#games-list').innerHTML=gamesCardsHTML()},
+  'game-fav':el=>{const a=gameFavs(),id=el.dataset.id,i=a.indexOf(id);if(i>=0)a.splice(i,1);else a.push(id);LS.set('r1c_game_favs_'+uid(),a);$('#games-list').innerHTML=gamesCardsHTML();toast(i>=0?'Убрано из избранного':'Добавлено в избранное')},
   'quick-search':()=>openSheet(`<div class="quick-search"><h3>Быстрый поиск</h3><p class="mut">Найди урок, термин или раздел сайта.</p><input class="inp" id="quick-q" type="search" placeholder="Например: справочник, цикл, регистр" autocomplete="off"><div id="quick-results" class="quick-results"><div class="empty-note">Начни вводить запрос.</div></div></div>`),
   'quick-open':el=>{const to=el.dataset.to;if(to)closeSheet(),go(to)},
   'scroll-top':()=>window.scrollTo({top:0,behavior:calm()?'auto':'smooth'}),
@@ -2627,7 +2642,7 @@ document.addEventListener('input',e=>{
     const c=$('#pf [data-act=check]');if(c)c.disabled=!isReady(q);
   }else if(t.id==='dq'){UI.dq=t.value;$('#gl').innerHTML=dictList()}
   else if(t.id==='adm-q'){UI.admQuery=t.value;$('#admusbody').innerHTML=admUsersHTML()}
-  else if(t.id==='quick-q'){$('#quick-results').innerHTML=quickResults(t.value)}
+  else if(t.id==='game-q'){UI.gameQ=t.value;$('#games-list').innerHTML=gamesCardsHTML()}else if(t.id==='quick-q'){$('#quick-results').innerHTML=quickResults(t.value)}
 });
 document.addEventListener('change',e=>{
   const t=e.target,k=t.dataset&&t.dataset.chg;
